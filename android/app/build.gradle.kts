@@ -1,7 +1,6 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -12,8 +11,8 @@ android {
         applicationId = "ing.yushu.f50pro"
         minSdk = 29
         targetSdk = 35
-        versionCode = 160
-        versionName = "1.6.0"
+        versionCode = 170
+        versionName = "1.7.0"
     }
 
     buildTypes {
@@ -38,24 +37,25 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    buildFeatures {
-        compose = true
+}
+
+// Keep bundled 3D web console in sync with ../web/www whenever building inside the monorepo
+val syncWebConsoleAssets by tasks.registering(Copy::class) {
+    val webSourceDir = rootProject.file("../web/www")
+    onlyIf { webSourceDir.exists() && webSourceDir.resolve("index.html").exists() }
+    from(webSourceDir) {
+        include("index.html", "icon.svg", "manifest.json", "apple-touch-icon.png")
     }
+    into(layout.projectDirectory.dir("src/main/assets/web"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncWebConsoleAssets)
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.11.00")
-    implementation(composeBom)
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")
 }

@@ -12,6 +12,8 @@ import com.google.zxing.multi.qrcode.QRCodeMultiReader
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 
+import ing.yushu.f50pro.PairingParser
+
 object QrHelper {
     fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap? {
         if (content.isBlank()) return null
@@ -87,7 +89,7 @@ object QrHelper {
                     }
                 }
             }
-            if (results.any { F50State.parsePairingPayload(it) != null }) break
+            if (results.any { PairingParser.parse(it) != null }) break
         }
         return results.toList()
     }

@@ -1,0 +1,119 @@
+package ing.yushu.f50pro
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.webkit.JavascriptInterface
+import org.json.JSONObject
+
+class F50NativeBridge(
+    private val activity: MainActivity,
+    private val getInsetsProvider: () -> Pair<Int, Int>
+) {
+    private val appPrefs by lazy {
+        activity.applicationContext.getSharedPreferences("f50_android_v17", Context.MODE_PRIVATE)
+    }
+
+    // Legacy v1.6.0 SharedPreferences for seamless upgrade migration
+    private val legacyPrefs by lazy {
+        activity.applicationContext.getSharedPreferences("f50_prefs", Context.MODE_PRIVATE)
+    }
+
+    @JavascriptInterface
+    fun getSafeInsetsJson(): String {
+        val (top, bottom) = getInsetsProvider()
+        return JSONObject().put("top", top).put("bottom", bottom).toString()
+    }
+
+    @JavascriptInterface
+    fun getLegacyCredentialsJson(): String {
+        val host = legacyPrefs.getString("router_host", "") ?: ""
+        val pass = legacyPrefs.getString("router_password", "") ?: ""
+        return JSONObject().put("host", host).put("password", pass).toString()
+    }
+
+    @JavascriptInterface
+    fun setSystemBarTheme(isDark: Boolean) {
+        activity.runOnUiThread {
+            activity.updateSystemBarTheme(isDark)
+        }
+    }
+
+    @JavascriptInterface
+    fun haptic(kind: String) {
+        activity.runOnUiThread {
+            activity.performNativeHaptic(kind)
+        }
+    }
+
+    @JavascriptInterface
+    fun copyToClipboard(text: String): Boolean {
+        return runCatching {
+            val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("F50 Pro", text))
+            true
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
+    fun scanQrCamera() {
+        activity.runOnUiThread {
+            activity.launchQrCameraScanner()
+        }
+    }
+
+    @JavascriptInterface
+    fun scanQrGallery() {
+        activity.runOnUiThread {
+            activity.launchQrGalleryPicker()
+        }
+    }
+
+    @JavascriptInterface
+    fun openExternalUrl(url: String) {
+        activity.runOnUiThread {
+            val clean = url.trim()
+            if (clean.startsWith("http://", true) || clean.startsWith("https://", true)) {
+                runCatching {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(clean)))
+                }
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun shareJsonExport(filename: String, content: String) {
+        activity.runOnUiThread {
+            runCatching {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_SUBJECT, filename)
+                    putExtra(Intent.EXTRA_TEXT, content)
+                }
+                activity.startActivity(Intent.createChooser(intent, "导出偏好配置（已脱敏）"))
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun saveStagedConfig(name: String, yaml: String, summary: String) {
+        val obj = JSONObject()
+            .put("name", name)
+            .put("yaml", yaml)
+            .put("summary", summary)
+            .put("savedAt", System.currentTimeMillis())
+        appPrefs.edit().putString("staged_config", obj.toString()).apply()
+    }
+
+    @JavascriptInterface
+    fun getStagedConfigJson(): String {
+        return appPrefs.getString("staged_config", "") ?: ""
+    }
+
+    @JavascriptInterface
+    fun clearStagedConfig() {
+        appPrefs.edit().remove("staged_config").apply()
+    }
+}

@@ -2,7 +2,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-OpenWrt%20Web%20%7C%20iOS%20%7C%20Android-111827.svg)](#项目组成)
-[![Version](https://img.shields.io/badge/Release-v1.6.0-16a34a.svg)](https://github.com/yushu-ing/f50pro-suite/releases)
+[![Version](https://img.shields.io/badge/Release-v1.7.0-16a34a.svg)](https://github.com/yushu-ing/f50pro-suite/releases)
 
 > **把中兴 F50 Pro（`MU3356` · OpenWrt + Android 双系统）打磨成随身 5G 软路由的完整伴侣套件**：
 > 一套仓库同时包含 **免装 App 的机内 3D HTML 网页控制台（`/www/f50/`）**、**iOS / Android 双端原生液态玻璃 App**、**国内 5G + OpenClash 一键网络避坑脚本**、**离线双码说明书卡片生成器** 与 **AI 分级双系统刷机提示词**。
@@ -28,7 +28,7 @@
 | :--- | :--- | :--- |
 | **机内 3D 网页控制台（HTML）** | [`web/`](./web/README.md) | 零依赖单文件 `www/index.html` + PWA 图标清单 + macOS/Linux/Windows 3 秒一键部署与无损卸载脚本 |
 | **iOS 原生液态玻璃 App** | [`ios/`](./ios) | SwiftUI 原生 Liquid Glass 客户端（`v1.6.0`，零第三方依赖，公开版不含个人描述文件） |
-| **Android 原生液态玻璃 App** | [`android/`](./android) | Kotlin + Jetpack Compose + Android 13+ AGSL 液态玻璃客户端（`v1.6.0`，R8 瘦身、免 GMS） |
+| **Android 3D 原生伴侣 App** | [`android/`](./android) | 与机内 3D 控制台视觉同步的新版 Android 客户端（`v1.7.0`，约 877 KB 免 GMS，内置零跨域本地代理、相机/相册扫码配对、手机 5G 离线暂存订阅与离线 3D 演示） |
 | **5G + OpenClash 网络避坑脚本** | [`scripts/`](./scripts) | 实机验证 5 项调优：封堵 LAN IPv6 泄露、双端 AAAA 过滤、大陆 IP 绕过降发热、国内 DNS 防死锁与过滤 `0.0.0.0` 假节点、自动备份与 `--rollback` 回滚 |
 | **离线双码说明书生成器** | [`tools/f50pro-card-generator.html`](./tools/f50pro-card-generator.html) | 100% 本地离线单文件 HTML：拖入 `openwrt-credentials.json` 或手动填密码，电脑屏直出 Wi-Fi + App 配对双码，并可导出高清 PNG（支持私密双码版 / 脱敏公开版） |
 | **AI 分级双系统刷机提示词** | [`prompts/ai-flash-prompts.md`](./prompts/ai-flash-prompts.md) | 强模型极简版 + 常规模型/国内白名单镜像源保姆版（带 Commit SHA 与 SHA-256 防篡改核验） |
@@ -92,8 +92,8 @@ chmod +x web/scripts/deploy-to-f50.sh web/scripts/uninstall-from-f50.sh
 可直接前往 [**Releases**](https://github.com/yushu-ing/f50pro-suite/releases) 下载预编译公开包，或基于本仓库源码自行编译：
 
 - **Android**：
-  - 直接安装 Release 中的 `F50Pro-Android-v1.6.0-release.apk`（免 GMS）；
-  - 源码编译：在 `android/` 目录执行 `./gradlew assembleRelease`（或用 Android Studio 打开 `android/`，JDK 17 + Android SDK 35）。
+  - 直接安装 Latest Release 中的 `F50Pro-Android-v1.7.0-release.apk`（仅 ~877 KB、免 GMS，已同步新版 3D 控制台界面，可直接覆盖升级 `v1.6.0`）；
+  - 源码编译：在 `android/` 目录执行 `gradle assembleRelease`（或用 Android Studio 打开 `android/`，JDK 17 + Android SDK 35，构建前自动同步 `../web/www/` 资源）。
 - **iOS**：
   - 使用自己的 Xcode 开发者证书、SideStore、LiveContainer、AltStore 或 TrollStore 签名安装 Release 中的 `F50Pro-iOS-v1.6.0-public.ipa`（不含任何个人 `embedded.mobileprovision`）；
   - 源码编译：用 Xcode 打开 `ios/F50Pro.xcodeproj`，在 Signing & Capabilities 中选择自己的 Team 与 Bundle ID 即可真机运行。
