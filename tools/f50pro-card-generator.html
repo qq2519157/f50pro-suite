@@ -1,0 +1,1645 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>中兴 F50 Pro 专属双码说明书生成器（100% 本地离线）</title>
+<style>
+
+  :root {
+    --paper: #F7F4ED;
+    --paper-card: #FDFBF7;
+    --paper-tint: #EFECE3;
+    --ink: #171715;
+    --ink-2: #44433E;
+    --ink-3: #75726A;
+    --line: #D6D1C4;
+    --line-strong: #171715;
+    --accent: #D9481E;
+    --accent-soft: #FCECE6;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #E5E1D6;
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .sheet-wrap {
+    width: 1080px;
+    margin: 0 auto;
+    padding: 26px;
+    background: #E5E1D6;
+  }
+
+  .manual-sheet {
+    position: relative;
+    background: var(--paper);
+    border: 2px solid var(--line-strong);
+    padding: 34px 36px 30px 36px;
+    box-shadow: 0 18px 48px rgba(23, 23, 21, 0.12);
+  }
+
+  /* Registration corner ticks */
+  .tick { position: absolute; width: 14px; height: 14px; pointer-events: none; }
+  .tick.tl { top: 8px; left: 8px; border-top: 1.5px solid var(--ink-3); border-left: 1.5px solid var(--ink-3); }
+  .tick.tr { top: 8px; right: 8px; border-top: 1.5px solid var(--ink-3); border-right: 1.5px solid var(--ink-3); }
+  .tick.bl { bottom: 8px; left: 8px; border-bottom: 1.5px solid var(--ink-3); border-left: 1.5px solid var(--ink-3); }
+  .tick.br { bottom: 8px; right: 8px; border-bottom: 1.5px solid var(--ink-3); border-right: 1.5px solid var(--ink-3); }
+
+  /* Header Masthead */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding-bottom: 16px;
+    border-bottom: 3px solid var(--line-strong);
+    gap: 20px;
+  }
+  .kicker-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 7px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--ink-2);
+  }
+  .kicker-pill {
+    background: var(--accent);
+    color: #fff;
+    padding: 2px 8px;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+  }
+  .header h1 {
+    margin: 0;
+    font-size: 33px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  .header-sub {
+    margin: 6px 0 0 0;
+    font-size: 14.5px;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+  .spec-box {
+    border: 1.5px solid var(--line-strong);
+    background: var(--paper-card);
+    padding: 9px 13px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.6;
+    min-width: 248px;
+  }
+  .spec-box-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px dashed var(--line);
+    padding: 1px 0;
+  }
+  .spec-box-row:last-child { border-bottom: none; }
+  .spec-box-row span { color: var(--ink-3); }
+  .spec-box-row strong { color: var(--ink); font-weight: 700; }
+
+  /* Section Frame */
+  .sec { margin-top: 20px; }
+  .sec-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1.5px solid var(--line-strong);
+    padding-bottom: 6px;
+    margin-bottom: 12px;
+  }
+  .sec-bar-left { display: flex; align-items: center; gap: 10px; }
+  .sec-no {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-weight: 800;
+    background: var(--line-strong);
+    color: var(--paper);
+    padding: 2.5px 8px;
+    letter-spacing: 0.06em;
+  }
+  .sec-bar h2 { margin: 0; font-size: 17.5px; font-weight: 800; letter-spacing: -0.01em; }
+  .sec-bar-en {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    color: var(--ink-3);
+    text-transform: uppercase;
+  }
+
+  /* 01 Hardware & LED Grid */
+  .grid-01 {
+    display: grid;
+    grid-template-columns: 1.04fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+  .hw-panel {
+    background: var(--paper-card);
+    border: 1.5px solid var(--line);
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .hw-svg { width: 100%; height: auto; display: block; }
+  .callout-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 12px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .callout-grid div { display: flex; gap: 5px; align-items: baseline; }
+  .callout-grid b { font-family: var(--mono); color: var(--ink); font-size: 11.5px; }
+  .hw-meta {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+
+  /* LED Table Panel */
+  .led-stack {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .led-card {
+    background: var(--paper-card);
+    border: 1.5px solid var(--line);
+    padding: 9px 13px;
+  }
+  .led-card.primary-state {
+    border-color: var(--line-strong);
+    box-shadow: inset 4px 0 0 var(--accent);
+  }
+  .led-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+  .led-card-title { font-size: 14px; font-weight: 800; }
+  .led-pill {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1.5px 7px;
+    border: 1px solid var(--line);
+    background: var(--paper-tint);
+    color: var(--ink-2);
+  }
+  .led-card.primary-state .led-pill {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .led-row { display: flex; gap: 18px; font-size: 12.5px; color: var(--ink-2); align-items: center; }
+  .led-chip { display: inline-flex; align-items: center; gap: 6px; }
+  .bulb {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1.2px solid rgba(23,23,21,0.3);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .b-yellow { background: #FACC15; box-shadow: 0 0 7px rgba(250, 204, 21, 0.85); }
+  .b-purple { background: #A855F7; box-shadow: 0 0 7px rgba(168, 85, 247, 0.8); }
+  .b-white  { background: #FFFFFF; box-shadow: 0 0 6px rgba(148, 163, 184, 0.7); }
+  .b-green  { background: #22C55E; box-shadow: 0 0 7px rgba(34, 197, 94, 0.75); }
+  .b-cyan   { background: #06B6D4; box-shadow: 0 0 7px rgba(6, 182, 212, 0.75); }
+  .b-blue   { background: #3B82F6; box-shadow: 0 0 7px rgba(59, 130, 246, 0.75); }
+  .b-red    { background: #EF4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.7); }
+  .dot-sm {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1px solid rgba(23,23,21,0.32);
+    display: inline-block;
+    vertical-align: middle;
+    margin: 0 3px 1.5px 0;
+  }
+
+  .rule-memo {
+    background: var(--ink);
+    color: var(--paper);
+    padding: 10px 13px;
+    font-size: 12.5px;
+    line-height: 1.58;
+  }
+  .rule-memo strong { color: #FACC15; }
+
+  /* 02 Physical Button Grid */
+  .btn-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
+  .btn-card { background: var(--paper-card); border: 1.5px solid var(--line); padding: 11px 13px; }
+  .btn-card.featured { border-color: var(--line-strong); }
+  .btn-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+  .btn-k { font-family: var(--mono); font-size: 15.5px; font-weight: 800; }
+  .btn-tag { font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 1.5px 6px; background: var(--paper-tint); color: var(--ink-2); }
+  .btn-card.featured .btn-tag { background: var(--accent-soft); color: var(--accent); }
+  .btn-title { font-size: 14px; font-weight: 800; margin-bottom: 3px; }
+  .btn-sub { font-size: 12px; color: var(--ink-2); line-height: 1.45; }
+
+  /* 03 Quickstart 4 Steps */
+  .steps-4 { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+  .step-card {
+    background: var(--paper-card);
+    border: 1.5px solid var(--line);
+    padding: 12px 14px;
+    display: flex;
+    gap: 11px;
+    align-items: flex-start;
+  }
+  .step-num {
+    font-family: var(--mono);
+    font-size: 13.5px;
+    font-weight: 800;
+    width: 30px;
+    height: 30px;
+    border: 1.5px solid var(--line-strong);
+    background: var(--paper);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .step-content h3 { margin: 0 0 3px 0; font-size: 14.5px; font-weight: 800; }
+  .step-content p { margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.55; }
+  code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: var(--paper-tint);
+    color: var(--ink);
+    padding: 1px 4.5px;
+    border: 1px solid var(--line);
+    font-weight: 600;
+  }
+
+  /* 04 Expanded 3 Chapters (Repeater + Official Stock Android + 4-SIM Matrix) */
+  .chapters-3 { display: grid; grid-template-columns: 1fr 1.12fr 1fr; gap: 11px; }
+  .chap-box { background: var(--paper-card); border: 1.5px solid var(--line); padding: 12px 14px; }
+  .chap-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+    border-bottom: 1px dashed var(--line);
+  }
+  .chap-head h3 { margin: 0; font-size: 14px; font-weight: 800; }
+  .chap-code { font-family: var(--mono); font-size: 10px; color: var(--ink-3); font-weight: 700; }
+  .chap-box ul { margin: 0; padding-left: 15px; font-size: 12px; color: var(--ink-2); line-height: 1.58; }
+  .chap-box li { margin-bottom: 3.5px; }
+  .chap-box li strong { color: var(--ink); }
+
+  /* 05 Safety & FAQ Grid */
+  .safety-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 11px; }
+  .faq-box { background: var(--paper-card); border: 1.5px solid var(--line); padding: 12px 14px; }
+  .faq-row {
+    display: grid;
+    grid-template-columns: 106px 1fr;
+    gap: 10px;
+    padding: 5.5px 0;
+    border-bottom: 1px dashed var(--line);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .faq-row:first-child { padding-top: 0; }
+  .faq-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .faq-q { font-weight: 800; color: var(--ink); }
+  .faq-a { color: var(--ink-2); }
+
+  .caution-box {
+    background: var(--accent-soft);
+    border: 1.5px solid var(--accent);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .caution-title {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+  }
+  .caution-list { margin: 0; padding-left: 15px; font-size: 12px; color: var(--ink); line-height: 1.58; }
+  .caution-list li { margin-bottom: 3px; }
+
+  /* 06 Bottom Nameplate & Blank Write-in Credential Strip */
+  .footer-plate {
+    margin-top: 18px;
+    border-top: 2.5px solid var(--line-strong);
+    padding-top: 12px;
+    display: grid;
+    grid-template-columns: 1.48fr 1fr;
+    gap: 14px;
+    align-items: stretch;
+  }
+  .specs-6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px 12px; }
+  .sp { border-left: 2px solid var(--line-strong); padding-left: 8px; }
+  .sp-k { font-family: var(--mono); font-size: 9.8px; color: var(--ink-3); letter-spacing: 0.04em; text-transform: uppercase; }
+  .sp-v { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--ink); margin-top: 1.5px; }
+
+  .cred-memo {
+    border: 1.5px dashed var(--line-strong);
+    background: var(--paper-card);
+    padding: 9px 13px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .cred-memo-head {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: var(--ink-2);
+    display: flex;
+    justify-content: space-between;
+  }
+  .cred-lines { margin-top: 5px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); line-height: 1.82; }
+  .blank-line {
+    display: inline-block;
+    min-width: 140px;
+    border-bottom: 1px solid var(--ink-3);
+    color: var(--ink-3);
+    font-size: 10.5px;
+    padding-left: 4px;
+  }
+
+  .colophon {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-3);
+  }
+
+  @media print {
+    html, body, .sheet-wrap { background: #fff; padding: 0; width: 100%; }
+    .manual-sheet { box-shadow: none; border-width: 1.5px; }
+  }
+
+
+/* === Offline Generator Control Studio (Hidden in Print & PNG Export) === */
+.studio-bar {
+  width: 1080px;
+  margin: 20px auto 0 auto;
+  padding: 20px 24px;
+  background: #1B1C1E;
+  color: #F4F3EE;
+  border-radius: 16px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+  font-family: var(--sans);
+}
+.studio-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+}
+.studio-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.studio-badge {
+  background: #16A34A;
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.studio-title h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+}
+.studio-sub {
+  margin: 4px 0 0 0;
+  font-size: 12px;
+  color: #A1A1AA;
+}
+.studio-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.s-btn {
+  appearance: none;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(255,255,255,0.08);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+.s-btn:hover { background: rgba(255,255,255,0.16); }
+.s-btn:active { transform: scale(0.98); }
+.s-btn.primary {
+  background: #D9481E;
+  border-color: #D9481E;
+}
+.s-btn.primary:hover { background: #EA580C; }
+
+.studio-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 18px;
+  margin-top: 16px;
+  align-items: stretch;
+}
+.dropzone {
+  border: 1.5px dashed rgba(255,255,255,0.28);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(255,255,255,0.04);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+.dropzone.dragover {
+  border-color: #D9481E;
+  background: rgba(217, 72, 30, 0.14);
+}
+.dropzone-txt { font-size: 12.5px; color: #E4E4E7; line-height: 1.45; }
+.dropzone-txt small { display: block; color: #A1A1AA; font-size: 11px; margin-top: 2px; }
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.field label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #A1A1AA;
+  margin-bottom: 4px;
+}
+.field input, .field select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: #111214;
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.field input:focus, .field select:focus {
+  outline: none;
+  border-color: #D9481E;
+}
+
+.live-qr-panel {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.live-qr-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #F4F3EE;
+  margin-bottom: 10px;
+}
+.live-qr-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.live-qr-card {
+  background: #fff;
+  color: #171715;
+  border-radius: 10px;
+  padding: 10px;
+  text-align: center;
+}
+.live-qr-card img {
+  width: 146px;
+  height: 146px;
+  image-rendering: pixelated;
+  display: block;
+  margin: 0 auto;
+}
+.live-qr-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  margin-top: 6px;
+}
+.live-qr-hint {
+  font-size: 10px;
+  color: #75726A;
+  margin-top: 2px;
+}
+.studio-status {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: #86EFAC;
+  min-height: 16px;
+}
+
+@media print {
+  body, html { background: #fff !important; }
+  .studio-bar { display: none !important; }
+  .sheet-wrap { padding: 0 !important; background: #fff !important; width: 100% !important; }
+  .manual-sheet { box-shadow: none !important; }
+}
+</style>
+</head>
+<body>
+
+<section class="studio-bar" id="studio-bar">
+  <div class="studio-top">
+    <div>
+      <div class="studio-title">
+        <span class="studio-badge">100% 本地离线 · 零上传</span>
+        <h1>中兴 F50 Pro 专属双码说明书生成器</h1>
+      </div>
+      <p class="studio-sub">拖入刷机生成的 openwrt-credentials.json 或手动填入密码，手机直接扫屏幕免打字直连，并一键导出高清专属说明书 PNG</p>
+    </div>
+    <div class="studio-actions">
+      <button class="s-btn" id="btn-toggle-mode" type="button">切换：脱敏公开版</button>
+      <button class="s-btn" id="btn-print" type="button">打印 / 存 PDF</button>
+      <button class="s-btn primary" id="btn-export-png" type="button">导出高清 PNG 卡片</button>
+    </div>
+  </div>
+
+  <div class="studio-grid">
+    <div>
+      <div class="dropzone" id="dropzone">
+        <div class="dropzone-txt">
+          <strong>拖入 openwrt-credentials.json（或点击选择文件）</strong>
+          <small>所有凭据仅在当前浏览器内存解析，不会发送任何网络请求</small>
+        </div>
+        <button class="s-btn" type="button" id="btn-pick-json">选择 JSON</button>
+        <input type="file" id="file-input" accept=".json,application/json" style="display:none;" />
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="in-ssid">Wi-Fi 热点名称 (SSID)</label>
+          <input id="in-ssid" type="text" value="F50Pro-OpenWrt" placeholder="F50Pro-OpenWrt" />
+        </div>
+        <div class="field">
+          <label for="in-wifi-pw">Wi-Fi 热点密码</label>
+          <input id="in-wifi-pw" type="text" value="" placeholder="输入你设置的 Wi-Fi 密码" />
+        </div>
+        <div class="field">
+          <label for="in-host">OpenWrt 后台地址 (IP)</label>
+          <input id="in-host" type="text" value="192.168.77.1" placeholder="192.168.77.1" />
+        </div>
+        <div class="field">
+          <label for="in-root-pw">OpenWrt root 密码</label>
+          <input id="in-root-pw" type="text" value="" placeholder="粘贴 openwrt-credentials.json 中的密码" />
+        </div>
+        <div class="field">
+          <label for="in-kicker">卡片专属标签</label>
+          <input id="in-kicker" type="text" value="PRIVATE HANDOVER · 专属双码版" />
+        </div>
+        <div class="field">
+          <label for="in-sim">主卡 / 运营商标注</label>
+          <input id="in-sim" type="text" value="外置 SIM 1 · 5G SA" />
+        </div>
+      </div>
+      <div class="studio-status" id="studio-status">已就绪：填入凭据或拖入 JSON 后，右侧大码与下方说明书卡片将实时刷新。</div>
+    </div>
+
+    <div class="live-qr-panel">
+      <div class="live-qr-head">
+        <span>即时扫码区（手机直接对着电脑屏幕扫，全程 0 打字）</span>
+      </div>
+      <div class="live-qr-pair">
+        <div class="live-qr-card">
+          <img id="live-qr-wifi" alt="Live Wi-Fi QR" />
+          <div class="live-qr-label">1. 系统相机扫连 Wi-Fi</div>
+          <div class="live-qr-hint">标准 WIFI:T:WPA 格式</div>
+        </div>
+        <div class="live-qr-card" style="border: 2px solid #D9481E;">
+          <img id="live-qr-app" alt="Live App Pairing QR" />
+          <div class="live-qr-label" style="color:#D9481E;">2. F50 Pro App 扫码直连</div>
+          <div class="live-qr-hint">f50pro://connect 免密协议</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="sheet-wrap" id="sheet-wrap">
+<article class="manual-sheet">
+    <span class="tick tl"></span>
+    <span class="tick tr"></span>
+    <span class="tick bl"></span>
+    <span class="tick br"></span>
+
+    <!-- MASTHEAD -->
+    <header class="header">
+      <div>
+        <div class="kicker-row">
+          <span class="kicker-pill" id="card-kicker-pill">PRIVATE HANDOVER · 专属双码版</span>
+          <span>DOC-MU3356-DB · REV 2.1</span>
+          <span>5G DUAL-BOOT POCKET ROUTER</span>
+        </div>
+        <h1>中兴 F50 Pro 双系统软路由使用说明书</h1>
+        <p class="header-sub">对照实机外观与官方《F50 Pro 快速指南》编制 · OpenWrt 25.12.6 (主用) ＋ Android 15 (原厂兜底)</p>
+      </div>
+      <div class="spec-box">
+        <div class="spec-box-row"><span>MODEL</span><strong>ZTE F50 Pro (MU3356)</strong></div>
+        <div class="spec-box-row"><span>POWER INPUT</span><strong>5V ⎓ 2.0A (无内置电池)</strong></div>
+        <div class="spec-box-row"><span>WIRELESS</span><strong>5G SA/NSA · Wi-Fi 6 (16台)</strong></div>
+        <div class="spec-box-row"><span>DUAL-BOOT</span><strong>_b OpenWrt / _a Android</strong></div>
+      </div>
+    </header>
+
+    <!-- 01 HARDWARE DIAGRAM & LED MATRIX -->
+    <section class="sec">
+      <div class="sec-bar">
+        <div class="sec-bar-left">
+          <span class="sec-no">01</span>
+          <h2>实机外观结构与面板双指示灯解码</h2>
+        </div>
+        <span class="sec-bar-en">Authentic Device Elevation &amp; OpenWrt LED Matrix</span>
+      </div>
+
+      <div class="grid-01">
+        <div class="hw-panel">
+          <svg class="hw-svg" viewBox="0 0 444 282" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="3" result="b" />
+                <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+              <clipPath id="shellClip">
+                <rect x="114" y="40" width="204" height="196" rx="22" />
+              </clipPath>
+            </defs>
+
+            <!-- Top Edge: RESET Pinhole (上面) -->
+            <rect x="260" y="37" width="12" height="3.5" rx="1.4" fill="#44433E" />
+            <circle cx="266" cy="38.8" r="1.6" fill="#FDFBF7" />
+
+            <!-- Left Edge: SIM Card Slot (左面) -->
+            <rect x="108.5" y="134" width="5.5" height="44" rx="1.6" fill="none" stroke="#171715" stroke-width="1.4" />
+            <circle cx="111.2" cy="171" r="1.4" fill="#171715" />
+
+            <!-- Right Edge: Iconic RED Physical Function Button (右面红键) -->
+            <rect x="318" y="112" width="7.5" height="32" rx="3" fill="#DC2626" />
+
+            <!-- White Fluted Main Body -->
+            <rect x="114" y="40" width="204" height="196" rx="22" fill="#FBFBF9" stroke="#171715" stroke-width="2" />
+
+            <!-- Horizontal Fluted Ribbed Texture -->
+            <g clip-path="url(#shellClip)" opacity="0.65">
+              <rect x="114" y="94" width="204" height="142" fill="#F6F5F0" />
+              <line x1="114" y1="104" x2="318" y2="104" stroke="#E3E0D6" stroke-width="4.5" />
+              <line x1="114" y1="118" x2="318" y2="118" stroke="#E3E0D6" stroke-width="4.5" />
+              <line x1="114" y1="132" x2="318" y2="132" stroke="#E3E0D6" stroke-width="4.5" />
+              <line x1="114" y1="146" x2="318" y2="146" stroke="#E3E0D6" stroke-width="4.5" />
+              <line x1="114" y1="160" x2="318" y2="160" stroke="#E3E0D6" stroke-width="4.5" />
+              <line x1="114" y1="174" x2="318" y2="174" stroke="#E3E0D6" stroke-width="4.5" />
+              <line x1="114" y1="188" x2="318" y2="188" stroke="#E3E0D6" stroke-width="4.5" />
+              <line x1="114" y1="202" x2="318" y2="202" stroke="#E3E0D6" stroke-width="4.5" />
+              <line x1="114" y1="216" x2="318" y2="216" stroke="#E3E0D6" stroke-width="4.5" />
+              <line x1="114" y1="230" x2="318" y2="230" stroke="#E3E0D6" stroke-width="4.5" />
+            </g>
+
+            <!-- Iconic Glossy Piano-Black Top Visor -->
+            <rect x="121" y="47" width="190" height="42" rx="13" fill="#121316" />
+
+            <!-- Real Backlit Wi-Fi Icon (Glowing Yellow) -->
+            <g fill="#FACC15" stroke="#FACC15" filter="url(#glow)">
+              <path d="M139 65 A14 14 0 0 1 158 65" fill="none" stroke-width="2.3" stroke-linecap="round" />
+              <path d="M142.5 69.5 A8.8 8.8 0 0 1 154.5 69.5" fill="none" stroke-width="2.3" stroke-linecap="round" />
+              <circle cx="148.5" cy="74" r="2" stroke="none" />
+            </g>
+
+            <!-- Real Backlit 3-Bar Signal Icon (Glowing Purple) -->
+            <g fill="#A855F7" filter="url(#glow)">
+              <rect x="173" y="70.5" width="3.3" height="6" rx="1.4" />
+              <rect x="179.5" y="66" width="3.3" height="10.5" rx="1.4" />
+              <rect x="186" y="61" width="3.3" height="15.5" rx="1.4" />
+            </g>
+
+            <!-- Real Red Rounded 5G+ Badge -->
+            <rect x="271" y="55" width="29" height="26" rx="8" fill="#DC2626" />
+            <text x="284" y="72.5" text-anchor="middle" font-size="11.5" font-weight="900" font-family="ui-sans-serif, system-ui, sans-serif" fill="#121316">5G</text>
+            <text x="294.5" y="63.5" text-anchor="middle" font-size="7.5" font-weight="900" fill="#121316">+</text>
+
+            <!-- Real Centered Square N (NFC) Emblem -->
+            <rect x="204" y="156" width="24" height="24" rx="5.5" fill="#737373" opacity="0.86" />
+            <path d="M210.5 173.5 V162.5 L221.5 173.5 V162.5" fill="none" stroke="#FBFBF9" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+
+            <!-- Bottom-Center USB-C Port (下面) -->
+            <rect x="198" y="236" width="36" height="9.5" rx="3" fill="#27272A" />
+            <rect x="205" y="239.6" width="22" height="2.4" rx="1" fill="#A1A1AA" />
+
+            <!-- Callout 1: Wi-Fi Icon (Left) -->
+            <line x1="133" y1="68" x2="74" y2="68" stroke="#44433E" stroke-width="1.15" />
+            <circle cx="60" cy="68" r="10.5" fill="#171715" />
+            <text x="60" y="72" text-anchor="middle" font-size="11" font-weight="800" fill="#FDFBF7">1</text>
+            <text x="45" y="72" text-anchor="end" font-size="10.5" font-weight="700" fill="#171715">Wi-Fi灯</text>
+
+            <!-- Callout 2: Signal Bars Icon (Top-Left Elbow) -->
+            <polyline points="181,58 181,18 134,18" fill="none" stroke="#44433E" stroke-width="1.15" />
+            <circle cx="120" cy="18" r="10.5" fill="#171715" />
+            <text x="120" y="22" text-anchor="middle" font-size="11" font-weight="800" fill="#FDFBF7">2</text>
+            <text x="105" y="22" text-anchor="end" font-size="10.5" font-weight="700" fill="#171715">信号灯</text>
+
+            <!-- Callout 3: Top RESET Pinhole -->
+            <polyline points="266,35 266,18 292,18" fill="none" stroke="#75726A" stroke-dasharray="2.5 2.5" stroke-width="1.1" />
+            <circle cx="306" cy="18" r="10.5" fill="#75726A" />
+            <text x="306" y="22" text-anchor="middle" font-size="11" font-weight="800" fill="#FFF">3</text>
+            <text x="321" y="21.5" font-size="9.8" font-weight="700" font-family="ui-monospace, monospace" fill="#75726A">顶部 RESET(勿戳)</text>
+
+            <!-- Callout 4: Right RED Physical Button -->
+            <line x1="328" y1="128" x2="352" y2="128" stroke="#DC2626" stroke-width="1.4" />
+            <circle cx="366" cy="128" r="10.5" fill="#DC2626" />
+            <text x="366" y="132" text-anchor="middle" font-size="11" font-weight="800" fill="#FFF">4</text>
+            <text x="382" y="132" font-size="11" font-weight="800" fill="#DC2626">红功能键</text>
+
+            <!-- Callout 5: Left SIM Card Slot -->
+            <line x1="106" y1="156" x2="74" y2="156" stroke="#44433E" stroke-width="1.15" />
+            <circle cx="60" cy="156" r="10.5" fill="#171715" />
+            <text x="60" y="160" text-anchor="middle" font-size="11" font-weight="800" fill="#FDFBF7">5</text>
+            <text x="45" y="160" text-anchor="end" font-size="10.5" font-weight="700" fill="#171715">SIM卡槽</text>
+
+            <!-- Callout 6: NFC Zone (Center -> Right below red button) -->
+            <line x1="230" y1="168" x2="352" y2="168" stroke="#44433E" stroke-width="1.15" />
+            <circle cx="366" cy="168" r="10.5" fill="#171715" />
+            <text x="366" y="172" text-anchor="middle" font-size="11" font-weight="800" fill="#FDFBF7">6</text>
+            <text x="382" y="172" font-size="11" font-weight="700" fill="#171715">NFC 区</text>
+
+            <!-- Callout 7: Bottom USB-C -->
+            <polyline points="216,246 216,267 162,267" fill="none" stroke="#44433E" stroke-width="1.15" />
+            <circle cx="148" cy="267" r="10.5" fill="#171715" />
+            <text x="148" y="271" text-anchor="middle" font-size="11" font-weight="800" fill="#FDFBF7">7</text>
+            <text x="228" y="271" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace" fill="#44433E">底部 USB-C (5V⎓2.0A)</text>
+          </svg>
+
+          <div class="callout-grid">
+            <div><b>[1][2]</b><span>面板双灯：辨网络与代理</span></div>
+            <div><b>[3]</b><span>顶部 RESET 孔（勿随意戳）</span></div>
+            <div><b>[4]</b><span>右侧红色功能键（盲操核心）</span></div>
+            <div><b>[5]</b><span>左侧 Nano-SIM 卡槽</span></div>
+            <div><b>[6]</b><span>正面 NFC 一碰连（安卓原厂）</span></div>
+            <div><b>[7]</b><span>底部 USB-C 供电与免驱管理</span></div>
+          </div>
+          <div class="hw-meta">
+            <span>无内置电池 · 5V⎓2.0A</span>
+            <span>内置 M+T 双贴片 ＋ 左侧外置卡</span>
+          </div>
+        </div>
+
+        <div class="led-stack">
+          <div class="led-card primary-state">
+            <div class="led-card-top">
+              <span class="led-card-title">纯 5G 流量 ＋ OpenClash 开</span>
+              <span class="led-pill">当前实拍状态 · 免小火箭</span>
+            </div>
+            <div class="led-row">
+              <span class="led-chip"><span class="bulb b-yellow"></span>Wi-Fi 黄色常亮</span>
+              <span class="led-chip"><span class="bulb b-purple"></span>信号 紫色常亮</span>
+            </div>
+          </div>
+
+          <div class="led-card">
+            <div class="led-card-top">
+              <span class="led-card-title">纯 5G 流量 ＋ 原生直连</span>
+              <span class="led-pill">代理已关闭</span>
+            </div>
+            <div class="led-row">
+              <span class="led-chip"><span class="bulb b-white"></span>Wi-Fi 白色常亮</span>
+              <span class="led-chip"><span class="bulb b-green"></span>信号 绿色常亮</span>
+            </div>
+          </div>
+
+          <div class="led-card">
+            <div class="led-card-top">
+              <span class="led-card-title">Wi-Fi 中继 ＋ OpenClash 开</span>
+              <span class="led-pill">酒店 / 办公室省流</span>
+            </div>
+            <div class="led-row">
+              <span class="led-chip"><span class="bulb b-cyan"></span>Wi-Fi 青色常亮</span>
+              <span class="led-chip"><span class="bulb b-purple"></span>信号 紫色常亮</span>
+            </div>
+          </div>
+
+          <div class="led-card">
+            <div class="led-card-top">
+              <span class="led-card-title">Wi-Fi 中继 ＋ 原生直连</span>
+              <span class="led-pill">纯 Wi-Fi 中继</span>
+            </div>
+            <div class="led-row">
+              <span class="led-chip"><span class="bulb b-blue"></span>Wi-Fi 蓝色常亮</span>
+              <span class="led-chip"><span class="bulb b-green"></span>信号 绿色常亮</span>
+            </div>
+          </div>
+
+          <div class="rule-memo">
+            <strong>OpenWrt 3 秒记灯口诀：</strong><br />
+            信号灯辨代理：<strong>紫灯 = 自动代理已开</strong>（免开小火箭）｜ <strong>绿灯 = 原生直连</strong><br />
+            Wi-Fi 灯辨网络：<strong>黄 / 白 = 走 5G 流量卡</strong> ｜ <strong>青 / 蓝 = 走 Wi-Fi 中继</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 PHYSICAL BUTTON CHEAT SHEET -->
+    <section class="sec">
+      <div class="sec-bar">
+        <div class="sec-bar-left">
+          <span class="sec-no">02</span>
+          <h2>实体按键盲操速查（右侧红色功能键 [4] · OpenWrt 模式）</h2>
+        </div>
+        <span class="sec-bar-en">Hardware Key Shortcuts</span>
+      </div>
+
+      <div class="btn-4">
+        <div class="btn-card">
+          <div class="btn-top"><span class="btn-k">1× 短按</span><span class="btn-tag">SIM</span></div>
+          <div class="btn-title">切换有效 SIM 卡</div>
+          <div class="btn-sub">在已激活的多张流量卡之间循环切换</div>
+        </div>
+        <div class="btn-card featured">
+          <div class="btn-top"><span class="btn-k">2× 连按</span><span class="btn-tag">高频推荐</span></div>
+          <div class="btn-title">开关 OpenClash</div>
+          <div class="btn-sub">一键启停代理，信号灯紫绿实时联动</div>
+        </div>
+        <div class="btn-card">
+          <div class="btn-top"><span class="btn-k">3× 连按</span><span class="btn-tag">出差省流</span></div>
+          <div class="btn-title">5G / Wi-Fi 中继</div>
+          <div class="btn-sub">纯 5G 流量卡与酒店 / 公司 Wi-Fi 中继一键互换</div>
+        </div>
+        <div class="btn-card featured">
+          <div class="btn-top"><span class="btn-k">5s 长按</span><span class="btn-tag">双系统</span></div>
+          <div class="btn-title">OpenWrt ↔ 安卓</div>
+          <div class="btn-sub">按住 5 秒见指示灯闪烁松手，自动切换系统重启</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 QUICK START -->
+    <section class="sec">
+      <div class="sec-bar">
+        <div class="sec-bar-left">
+          <span class="sec-no">03</span>
+          <h2>四步极速上手（通电即用 · 仅首次导入订阅）</h2>
+        </div>
+        <span class="sec-bar-en">Quick Start Guide</span>
+      </div>
+
+      <div class="steps-4">
+        <div class="step-card">
+          <div class="step-num">01</div>
+          <div class="step-content">
+            <h3>装卡并接 5V⎓2.0A 电源开机</h3>
+            <p>本机无内置电池，接 <strong>5V/2A 及以上</strong>充电宝、电源头或车充自动开机（约 20–30 秒）。已固化「外置 SIM 1 · 中国联通 5G SA」默认拨号。</p>
+          </div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">02</div>
+          <div class="step-content">
+            <h3>连接 Wi-Fi 热点或电脑 USB</h3>
+            <p>手机电脑连 5GHz 热点 <code data-bind="ssid">F50Pro-OpenWrt</code>（最多 16 台设备，相机扫右下角 Wi-Fi 码直连）；也可 USB-C 直连 Mac / Win 免驱管理且不抢原网络。</p>
+          </div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">03</div>
+          <div class="step-content">
+            <h3>App 扫码直连并导入代理网络配置</h3>
+            <p>打开 <strong>F50 Pro App</strong> → 扫右下角<strong>橙框配对码</strong>免密直连 → 点「<strong>导入代理网络配置</strong>」（支持剪贴板/扫码/YAML）；亦可用浏览器进 <code data-bind="host">192.168.77.1</code> 配置。</p>
+          </div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">04</div>
+          <div class="step-content">
+            <h3>分平台测速换节点与亮码分享</h3>
+            <p>在 App「<strong>地区节点</strong>」一键实测 YouTube / X / ChatGPT 延迟并自动优选最快线路；在「<strong>热点分享</strong>」随时亮码给同行设备连 Wi-Fi（也可访问 <code data-bind="hostPort">:9090/ui/metacubexd</code>）。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 EXPANDED CHAPTERS (REPEATER + OFFICIAL STOCK ANDROID + 4-SIM MATRIX) -->
+    <section class="sec">
+      <div class="sec-bar">
+        <div class="sec-bar-left">
+          <span class="sec-no">04</span>
+          <h2>进阶功能与官方原厂安卓对照</h2>
+        </div>
+        <span class="sec-bar-en">Wi-Fi Repeater · Stock Android Reference · 4-SIM Matrix</span>
+      </div>
+
+      <div class="chapters-3">
+        <div class="chap-box">
+          <div class="chap-head">
+            <h3>Wi-Fi 中继（出差省流）</h3>
+            <span class="chap-code">CH.4A</span>
+          </div>
+          <ul>
+            <li><strong>中继配置</strong>：进 <code>192.168.77.1</code> → <strong>Wi-Fi 与中继</strong>，扫描酒店 / 公司 Wi-Fi 并输密码，接入设备同样自动代理</li>
+            <li><strong>无极热切</strong>：支持「流量卡优先（默认双网热备）」「Wi-Fi 优先」「纯中继（零流量）」秒切不断热点</li>
+            <li><strong>25 秒防失联</strong>：输错密码或离开酒店范围，约 25 秒自动退回纯热点，手机重连即可重设</li>
+          </ul>
+        </div>
+
+        <div class="chap-box">
+          <div class="chap-head">
+            <h3>原厂安卓对照（官方《快速指南》）</h3>
+            <span class="chap-code">CH.4B · 槽 _a</span>
+          </div>
+          <ul>
+            <li><strong>Wi-Fi 灯</strong>：<span class="dot-sm b-white"></span>白 = 5GHz 正常 ｜ <span class="dot-sm b-blue"></span>蓝 = 2.4GHz 正常</li>
+            <li><strong>信号灯</strong>：<span class="dot-sm b-white"></span>白 = 电信贴片 / 外置 SIM 1 ｜ <span class="dot-sm b-blue"></span>蓝 = 移动贴片 / 外置 SIM 2 ｜ <span class="dot-sm b-green"></span>绿 = 联通贴片 ｜ <span class="dot-sm b-red"></span>红 = 无服务 / 未插卡 ｜ 慢闪 = 高铁模式</li>
+            <li><strong>原厂交互</strong>：双击切同类卡；支持安卓手机 <strong>NFC 碰一碰</strong>连原厂 Wi-Fi；管理页 <code>192.168.0.1</code>（密码见背面标贴）及 UFI-TOOLS <code>:2333</code></li>
+            <li><strong>回软路由</strong>：安卓下再次<strong>长按红键 5 秒</strong>切回 OpenWrt</li>
+          </ul>
+        </div>
+
+        <div class="chap-box">
+          <div class="chap-head">
+            <h3>双面装卡与 4 路卡槽矩阵</h3>
+            <span class="chap-code">CH.4C</span>
+          </div>
+          <ul>
+            <li><strong>官方装卡</strong>：断电后用取卡针顶出<strong>左侧卡托</strong>，分<strong>上卡位 (外置 SIM 1)</strong> 与<strong>下卡位 (外置 SIM 2)</strong>，平推插回</li>
+            <li><strong>通道 B（IMEI 2）</strong>：<code>外置 SIM 1 · 卡 4</code>（当前主卡）↔ 互斥 <code>内置 SIM 2 · 卡 1</code></li>
+            <li><strong>通道 A（IMEI 1）</strong>：<code>内置 SIM 1 · 卡 0</code> ↔ 互斥 <code>外置 SIM 2 · 卡 3</code></li>
+            <li><strong>切换生效</strong>：换卡后进首页点<strong>检测有效卡 → 启用切换</strong></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 TROUBLESHOOTING & SAFETY -->
+    <section class="sec">
+      <div class="sec-bar">
+        <div class="sec-bar-left">
+          <span class="sec-no">05</span>
+          <h2>常见排错与安全须知</h2>
+        </div>
+        <span class="sec-bar-en">Troubleshooting &amp; Official Safety Warnings</span>
+      </div>
+
+      <div class="safety-grid">
+        <div class="faq-box">
+          <div class="faq-row">
+            <div class="faq-q">打不开 77.1</div>
+            <div class="faq-a">确认已连 <code>F50Pro-OpenWrt</code>；若灯变为白/蓝/绿/红说明当前在原厂安卓（地址 <code>192.168.0.1</code>），长按 5 秒切回 OpenWrt。</div>
+          </div>
+          <div class="faq-row">
+            <div class="faq-q">外网打不开</div>
+            <div class="faq-a">先看信号灯是否为<span class="dot-sm b-purple" style="margin-left:3px;"></span>紫色（非紫连按 2 下红键）；若已亮紫灯，打开 <code>:9090/ui/metacubexd</code> 测速换节点。</div>
+          </div>
+          <div class="faq-row">
+            <div class="faq-q">偶发断流重启</div>
+            <div class="faq-a">核对充电宝 / 充电头是否达官方 <strong>5V⎓2.0A</strong> 及线材接触；高负载发热时建议搭配散热背夹或金属导热垫。</div>
+          </div>
+          <div class="faq-row">
+            <div class="faq-q">卡死无响应</div>
+            <div class="faq-a">直接拔掉底部 Type-C 断电 5 秒后重插即可冷启恢复；OpenWrt 连续 3 次异常亦会自动退回原厂安卓防变砖。</div>
+          </div>
+        </div>
+
+        <div class="caution-box">
+          <div class="caution-title">▲ IMPORTANT SAFETY NOTICE · 使用警示</div>
+          <ul class="caution-list">
+            <li><strong>严禁随意戳顶部 RESET 孔</strong>：按官方说明书，卡针按住顶部重置孔 2 秒会恢复出厂设置，日常切勿随意戳孔以免清空配置。</li>
+            <li><strong>规范供电（5V⎓2.0A）</strong>：勿使用老式 5V/1A 充电头或劣质细线，避免 5G 高载供电不足掉线。</li>
+            <li><strong>注意散热通风</strong>：无风扇紧凑机身，长时间高带宽传输请勿压在枕头或密闭包内。</li>
+            <li><strong>保管原厂备份</strong>：81 分区原厂全量备份（6.99 GB）请离线留存作为终极救砖兜底。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 NAMEPLATE & CREDENTIAL WRITE-IN -->
+    <footer class="footer-plate">
+      <div class="specs-6">
+        <div class="sp">
+          <div class="sp-k">OpenWrt 主后台</div>
+          <div class="sp-v" id="sp-host">http://192.168.77.1</div>
+        </div>
+        <div class="sp">
+          <div class="sp-k">节点控制面板</div>
+          <div class="sp-v">:9090/ui/metacubexd</div>
+        </div>
+        <div class="sp">
+          <div class="sp-k">原厂 / UFI 后台</div>
+          <div class="sp-v">192.168.0.1 / :2333</div>
+        </div>
+        <div class="sp">
+          <div class="sp-k">默认 5GHz 热点</div>
+          <div class="sp-v" id="sp-ssid">F50Pro-OpenWrt</div>
+        </div>
+        <div class="sp">
+          <div class="sp-k">当前主卡 / 网络</div>
+          <div class="sp-v" id="sp-sim">外置 SIM 1 · 5G SA</div>
+        </div>
+        <div class="sp">
+          <div class="sp-k">供电 / 内核存储</div>
+          <div class="sp-v">5V⎓2.0A · 2 GiB</div>
+        </div>
+      </div>
+
+      <div class="cred-memo" id="cred-box" style="border-style:solid;border-color:#D9481E;background:#FFFDF9;">
+        <div class="cred-memo-head" id="cred-head" style="color:#D9481E;">
+          <span id="cred-head-left">PRIVATE CREDENTIALS · 双码直连</span>
+          <span id="cred-head-right">请勿公开发布</span>
+        </div>
+        <div id="cred-private-body" style="display:flex;gap:12px;align-items:center;margin-top:6px;">
+          <div style="text-align:center;flex-shrink:0;">
+            <img id="card-qr-wifi" alt="Wi-Fi QR" style="width:86px;height:86px;image-rendering:pixelated;border:1px solid #D6D1C4;padding:4px;background:#fff;display:block;" />
+            <div style="font-family:var(--mono);font-size:9px;font-weight:700;margin-top:3px;color:#171715;">1.相机连 Wi-Fi</div>
+          </div>
+          <div style="text-align:center;flex-shrink:0;">
+            <img id="card-qr-app" alt="App Pairing QR" style="width:86px;height:86px;image-rendering:pixelated;border:1.5px solid #D9481E;padding:4px;background:#fff;display:block;" />
+            <div style="font-family:var(--mono);font-size:9px;font-weight:800;margin-top:3px;color:#D9481E;">2.App 扫码直连</div>
+          </div>
+          <div style="font-family:var(--mono);font-size:10.5px;line-height:1.68;color:#171715;min-width:0;word-break:break-all;">
+            <div><span style="color:#75726A;">SSID:</span> <strong id="cred-ssid">F50Pro-OpenWrt</strong></div>
+            <div><span style="color:#75726A;">Wi-Fi:</span> <strong id="cred-wifi-pw">未填写</strong></div>
+            <div><span style="color:#75726A;">账号:</span> <strong>root</strong> <span style="color:#75726A;">@ <span id="cred-host">192.168.77.1</span></span></div>
+            <div><span style="color:#75726A;">密码:</span> <strong id="cred-root-pw">未填写</strong></div>
+            <div style="font-size:9.5px;color:#D9481E;font-weight:700;margin-top:1px;">App 点「扫码一键直连」免输密码</div>
+          </div>
+        </div>
+        <div id="cred-public-body" class="cred-lines" style="display:none;">
+          <div>OpenWrt Wi-Fi 密码：<span class="blank-line">见 openwrt-credentials.json</span></div>
+          <div>OpenWrt 后台密码：<span class="blank-line">root / 见本地凭据文件</span></div>
+          <div>原厂安卓凭据：<span class="blank-line">见机身背面原厂标签</span></div>
+        </div>
+      </div>
+    </footer>
+
+    <div class="colophon">
+      <span>ZTE F50 Pro (MU3356) · Dual-Boot Reference Card · Profile 3-dual-full</span>
+      <span id="colophon-right">PRIVATE OWNER COPY · Wi-Fi + App Pairing QR · Do Not Post Publicly</span>
+    </div>
+  </article>
+</div>
+
+<script>
+/* ============================================================================
+ * Pure-JS Self-Contained ISO/IEC 18004 QR Code Generator (Byte mode, ECC-M)
+ * Zero external dependencies · 100% offline · Supports Versions 1..10 (~213B)
+ * ============================================================================ */
+(function (global) {
+  const GF_EXP = new Uint8Array(512);
+  const GF_LOG = new Uint8Array(256);
+  (() => {
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      GF_EXP[i] = x;
+      GF_LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+  })();
+
+  function gfMul(a, b) {
+    return (a === 0 || b === 0) ? 0 : GF_EXP[GF_LOG[a] + GF_LOG[b]];
+  }
+
+  function rsGenerator(deg) {
+    let poly = [1];
+    for (let i = 0; i < deg; i++) {
+      const next = new Array(poly.length + 1).fill(0);
+      const factor = GF_EXP[i];
+      for (let j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= gfMul(poly[j], factor);
+      }
+      poly = next;
+    }
+    return poly;
+  }
+
+  function rsEncode(data, ecLen) {
+    const gen = rsGenerator(ecLen);
+    const out = new Uint8Array(data.length + ecLen);
+    out.set(data);
+    for (let i = 0; i < data.length; i++) {
+      const coef = out[i];
+      if (coef !== 0) {
+        for (let j = 1; j < gen.length; j++) {
+          out[i + j] ^= gfMul(gen[j], coef);
+        }
+      }
+    }
+    return out.slice(data.length);
+  }
+
+  // Version 1..10 ECC Level M specs: [totalDataBytes, ecBytesPerBlock, numBlocks1, dataPerBlock1, numBlocks2, dataPerBlock2, alignPositions]
+  const VER_M = [
+    null,
+    [16,  10, 1, 16, 0, 0, []],
+    [28,  16, 1, 28, 0, 0, [6, 18]],
+    [44,  26, 1, 44, 0, 0, [6, 22]],
+    [64,  18, 2, 32, 0, 0, [6, 26]],
+    [86,  24, 2, 43, 0, 0, [6, 30]],
+    [108, 16, 4, 27, 0, 0, [6, 34]],
+    [124, 18, 4, 31, 0, 0, [6, 22, 38]],
+    [154, 22, 2, 38, 2, 39, [6, 24, 42]],
+    [182, 22, 3, 36, 2, 37, [6, 26, 46]],
+    [216, 26, 4, 43, 1, 44, [6, 28, 50]],
+  ];
+
+  // Precomputed 15-bit BCH(15,5) format strings for ECC-M (indicator 00) & masks 0..7, XORed with 0x5412
+  const FORMAT_M = [0x5412, 0x5125, 0x5E7C, 0x5B4B, 0x45F9, 0x40CE, 0x4F97, 0x4AA0];
+  // 18-bit version info for versions 7..10
+  const VERSION_BITS = { 7: 0x07C94, 8: 0x085BC, 9: 0x09A99, 10: 0x0A4D3 };
+
+  function encodeQR(text) {
+    const bytes = new TextEncoder().encode(text || " ");
+    let ver = 1;
+    for (; ver <= 10; ver++) {
+      const lenBits = ver <= 9 ? 8 : 16;
+      const neededBytes = Math.ceil((4 + lenBits + bytes.length * 8) / 8);
+      if (neededBytes <= VER_M[ver][0]) break;
+    }
+    if (ver > 10) throw new Error("QR payload too long (>213 bytes)");
+
+    const [totalData, ecPerBlk, b1, d1, b2, d2, aligns] = VER_M[ver];
+    const bits = [];
+    const pushBits = (val, n) => {
+      for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+    };
+    pushBits(0b0100, 4); // Byte mode
+    pushBits(bytes.length, ver <= 9 ? 8 : 16);
+    for (const b of bytes) pushBits(b, 8);
+    // Terminator (up to 4 zeros)
+    const maxBits = totalData * 8;
+    for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
+    while (bits.length % 8 !== 0) bits.push(0);
+
+    const codewords = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let v = 0;
+      for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+      codewords.push(v);
+    }
+    let padToggle = 0;
+    while (codewords.length < totalData) {
+      codewords.push(padToggle === 0 ? 0xEC : 0x11);
+      padToggle ^= 1;
+    }
+
+    // Split blocks & compute RS EC
+    const dataBlocks = [];
+    const ecBlocks = [];
+    let offset = 0;
+    for (let i = 0; i < b1; i++) {
+      const blk = Uint8Array.from(codewords.slice(offset, offset + d1));
+      offset += d1;
+      dataBlocks.push(blk);
+      ecBlocks.push(rsEncode(blk, ecPerBlk));
+    }
+    for (let i = 0; i < b2; i++) {
+      const blk = Uint8Array.from(codewords.slice(offset, offset + d2));
+      offset += d2;
+      dataBlocks.push(blk);
+      ecBlocks.push(rsEncode(blk, ecPerBlk));
+    }
+
+    // Interleave
+    const stream = [];
+    const maxDataLen = Math.max(d1, d2);
+    for (let i = 0; i < maxDataLen; i++) {
+      for (const blk of dataBlocks) if (i < blk.length) stream.push(blk[i]);
+    }
+    for (let i = 0; i < ecPerBlk; i++) {
+      for (const blk of ecBlocks) stream.push(blk[i]);
+    }
+
+    const size = ver * 4 + 17;
+    const base = Array.from({ length: size }, () => new Int8Array(size)); // 0=empty, 1=white, 2=black
+    const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+
+    const setFunc = (r, c, dark) => {
+      if (r < 0 || c < 0 || r >= size || c >= size) return;
+      base[r][c] = dark ? 2 : 1;
+      isFunc[r][c] = 1;
+    };
+
+    // Finder patterns + separators
+    const drawFinder = (r0, c0) => {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const r = r0 + dr, c = c0 + dc;
+          if (r < 0 || c < 0 || r >= size || c >= size) continue;
+          const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+          const dark = inOuter && (
+            dr === 0 || dr === 6 || dc === 0 || dc === 6 ||
+            (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)
+          );
+          setFunc(r, c, dark);
+        }
+      }
+    };
+    drawFinder(0, 0);
+    drawFinder(0, size - 7);
+    drawFinder(size - 7, 0);
+
+    // Alignment patterns
+    for (const r0 of aligns) {
+      for (const c0 of aligns) {
+        if (isFunc[r0][c0]) continue;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+            setFunc(r0 + dr, c0 + dc, dark);
+          }
+        }
+      }
+    }
+
+    // Timing patterns
+    for (let i = 8; i < size - 8; i++) {
+      if (!isFunc[6][i]) setFunc(6, i, i % 2 === 0);
+      if (!isFunc[i][6]) setFunc(i, 6, i % 2 === 0);
+    }
+
+    // Dark module + reserve format areas
+    setFunc(size - 8, 8, true);
+    for (let i = 0; i < 9; i++) {
+      if (!isFunc[8][i]) setFunc(8, i, false);
+      if (!isFunc[i][8]) setFunc(i, 8, false);
+    }
+    for (let i = 0; i < 8; i++) {
+      if (!isFunc[8][size - 1 - i]) setFunc(8, size - 1 - i, false);
+      if (!isFunc[size - 1 - i][8]) setFunc(size - 1 - i, 8, false);
+    }
+
+    // Version info for ver >= 7
+    if (ver >= 7) {
+      const vbits = VERSION_BITS[ver];
+      for (let i = 0; i < 18; i++) {
+        const dark = ((vbits >>> i) & 1) === 1;
+        const a = Math.floor(i / 3), b = size - 11 + (i % 3);
+        setFunc(a, b, dark);
+        setFunc(b, a, dark);
+      }
+    }
+
+    // Place data bits zig-zag
+    const dataBits = [];
+    for (const cw of stream) {
+      for (let i = 7; i >= 0; i--) dataBits.push((cw >>> i) & 1);
+    }
+    let bitIdx = 0;
+    let upward = true;
+    for (let col = size - 1; col >= 1; col -= 2) {
+      if (col === 6) col = 5;
+      for (let step = 0; step < size; step++) {
+        const r = upward ? (size - 1 - step) : step;
+        for (let dx = 0; dx < 2; dx++) {
+          const c = col - dx;
+          if (!isFunc[r][c]) {
+            const bit = bitIdx < dataBits.length ? dataBits[bitIdx++] : 0;
+            base[r][c] = bit ? 2 : 1;
+          }
+        }
+      }
+      upward = !upward;
+    }
+
+    // Evaluate all 8 mask patterns
+    const maskFns = [
+      (r, c) => (r + c) % 2 === 0,
+      (r, c) => r % 2 === 0,
+      (r, c) => c % 3 === 0,
+      (r, c) => (r + c) % 3 === 0,
+      (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+      (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+      (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+      (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
+    ];
+
+    function applyFormat(grid, mask) {
+      const fmt = FORMAT_M[mask];
+      for (let i = 0; i <= 5; i++) grid[8][i] = ((fmt >>> (14 - i)) & 1);
+      grid[8][7] = (fmt >>> 8) & 1;
+      grid[8][8] = (fmt >>> 7) & 1;
+      grid[7][8] = (fmt >>> 6) & 1;
+      for (let i = 9; i < 15; i++) grid[14 - i][8] = (fmt >>> (14 - i)) & 1;
+
+      for (let i = 0; i < 7; i++) grid[size - 1 - i][8] = (fmt >>> (14 - i)) & 1;
+      for (let i = 7; i < 15; i++) grid[8][size - 15 + i] = (fmt >>> (14 - i)) & 1;
+    }
+
+    function scoreGrid(g) {
+      let penalty = 0;
+      for (let r = 0; r < size; r++) {
+        let run = 1;
+        for (let c = 1; c < size; c++) {
+          if (g[r][c] === g[r][c - 1]) run++;
+          else { if (run >= 5) penalty += 3 + (run - 5); run = 1; }
+        }
+        if (run >= 5) penalty += 3 + (run - 5);
+      }
+      for (let c = 0; c < size; c++) {
+        let run = 1;
+        for (let r = 1; r < size; r++) {
+          if (g[r][c] === g[r - 1][c]) run++;
+          else { if (run >= 5) penalty += 3 + (run - 5); run = 1; }
+        }
+        if (run >= 5) penalty += 3 + (run - 5);
+      }
+      for (let r = 0; r < size - 1; r++) {
+        for (let c = 0; c < size - 1; c++) {
+          const v = g[r][c];
+          if (v === g[r][c+1] && v === g[r+1][c] && v === g[r+1][c+1]) penalty += 3;
+        }
+      }
+      return penalty;
+    }
+
+    let bestGrid = null, bestPenalty = Infinity;
+    for (let m = 0; m < 8; m++) {
+      const g = Array.from({ length: size }, (_, r) => {
+        const row = new Uint8Array(size);
+        for (let c = 0; c < size; c++) {
+          let dark = base[r][c] === 2 ? 1 : 0;
+          if (!isFunc[r][c] && maskFns[m](r, c)) dark ^= 1;
+          row[c] = dark;
+        }
+        return row;
+      });
+      applyFormat(g, m);
+      const p = scoreGrid(g);
+      if (p < bestPenalty) { bestPenalty = p; bestGrid = g; }
+    }
+    return bestGrid;
+  }
+
+  global.makeQRDataURL = function (text, scale = 8, quiet = 4) {
+    const grid = encodeQR(text);
+    const n = grid.length;
+    const dim = (n + quiet * 2) * scale;
+    const canvas = document.createElement("canvas");
+    canvas.width = dim;
+    canvas.height = dim;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, dim, dim);
+    ctx.fillStyle = "#000000";
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (grid[r][c]) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+      }
+    }
+    return canvas.toDataURL("image/png");
+  };
+})(window);
+
+/* ============================================================================
+ * Interactive Card State, Drag-Drop JSON Loader & Offline PNG Exporter
+ * ============================================================================ */
+const state = {
+  publicMode: false,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function escapeWifi(str) {
+  return String(str || "").replace(/([\\;,:"])/g, "\\$1");
+}
+
+function buildWifiPayload(ssid, pw) {
+  const s = escapeWifi(ssid || "F50Pro-OpenWrt");
+  if (!pw) return `WIFI:T:nopass;S:${s};;`;
+  return `WIFI:T:WPA;S:${s};P:${escapeWifi(pw)};;`;
+}
+
+function buildAppPayload(host, pw) {
+  const h = encodeURIComponent((host || "192.168.77.1").trim());
+  const p = encodeURIComponent(pw || "");
+  return `f50pro://connect?host=${h}&password=${p}`;
+}
+
+function setStatus(msg, isErr = false) {
+  const el = $("studio-status");
+  el.textContent = msg;
+  el.style.color = isErr ? "#FCA5A5" : "#86EFAC";
+}
+
+function updateAll() {
+  const ssid = $("in-ssid").value.trim() || "F50Pro-OpenWrt";
+  const wifiPw = $("in-wifi-pw").value;
+  const host = $("in-host").value.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "") || "192.168.77.1";
+  const rootPw = $("in-root-pw").value;
+  const kicker = $("in-kicker").value.trim() || (state.publicMode ? "USER MANUAL" : "PRIVATE HANDOVER · 专属双码版");
+  const sim = $("in-sim").value.trim() || "外置 SIM 1 · 5G SA";
+
+  document.querySelectorAll('[data-bind="ssid"]').forEach((n) => (n.textContent = ssid));
+  document.querySelectorAll('[data-bind="host"]').forEach((n) => (n.textContent = host));
+  document.querySelectorAll('[data-bind="hostPort"]').forEach((n) => (n.textContent = `${host}:9090/ui/metacubexd`));
+  $("sp-host").textContent = `http://${host}`;
+  $("sp-ssid").textContent = ssid;
+  $("sp-sim").textContent = sim;
+  $("cred-ssid").textContent = ssid;
+  $("cred-wifi-pw").textContent = wifiPw || "待填写";
+  $("cred-host").textContent = host;
+  $("cred-root-pw").textContent = rootPw || "待填写";
+
+  const wifiPayload = buildWifiPayload(ssid, wifiPw);
+  const appPayload = buildAppPayload(host, rootPw);
+
+  const wifiUrl = window.makeQRDataURL(wifiPayload, 8, 4);
+  const appUrl = window.makeQRDataURL(appPayload, 8, 4);
+  $("live-qr-wifi").src = wifiUrl;
+  $("live-qr-app").src = appUrl;
+  $("card-qr-wifi").src = wifiUrl;
+  $("card-qr-app").src = appUrl;
+
+  if (state.publicMode) {
+    $("card-kicker-pill").textContent = "USER MANUAL";
+    $("cred-box").style.borderStyle = "dashed";
+    $("cred-box").style.borderColor = "#171715";
+    $("cred-box").style.background = "#FDFBF7";
+    $("cred-head").style.color = "#44433E";
+    $("cred-head-left").textContent = "DEVICE CREDENTIALS · 专属凭据栏";
+    $("cred-head-right").textContent = "已脱敏";
+    $("cred-private-body").style.display = "none";
+    $("cred-public-body").style.display = "block";
+    $("colophon-right").textContent = "Sanitized Public / Print Edition · IMEI, QR & Passwords Omitted";
+    $("btn-toggle-mode").textContent = "切换：专属双码版";
+  } else {
+    $("card-kicker-pill").textContent = kicker;
+    $("cred-box").style.borderStyle = "solid";
+    $("cred-box").style.borderColor = "#D9481E";
+    $("cred-box").style.background = "#FFFDF9";
+    $("cred-head").style.color = "#D9481E";
+    $("cred-head-left").textContent = "PRIVATE CREDENTIALS · 双码直连";
+    $("cred-head-right").textContent = "请勿公开发布";
+    $("cred-private-body").style.display = "flex";
+    $("cred-public-body").style.display = "none";
+    $("colophon-right").textContent = "PRIVATE OWNER COPY · Wi-Fi + App Pairing QR · Do Not Post Publicly";
+    $("btn-toggle-mode").textContent = "切换：脱敏公开版";
+  }
+}
+
+function loadCredentialsJSON(text, filename) {
+  try {
+    const obj = JSON.parse(text);
+    const ssid = obj.wifi_ssid || obj.ssid || obj.ap_ssid || "";
+    const wifiPw = obj.wifi_password || obj.wifi_key || obj.ap_password || "";
+    const host = obj.host || obj.lan_ip || obj.ip || "192.168.77.1";
+    const rootPw = obj.password || obj.root_password || "";
+    if (ssid) $("in-ssid").value = ssid;
+    if (wifiPw) $("in-wifi-pw").value = wifiPw;
+    if (host) $("in-host").value = host;
+    if (rootPw) $("in-root-pw").value = rootPw;
+    state.publicMode = false;
+    updateAll();
+    setStatus(`已成功解析 ${filename || "凭据文件"}：Wi-Fi 与 App 免密双码已更新，可直接扫码或导出 PNG！`);
+  } catch (err) {
+    setStatus(`JSON 解析失败：${err.message}`, true);
+  }
+}
+
+async function exportCardToPNG() {
+  const wrap = $("sheet-wrap");
+  const rect = wrap.getBoundingClientRect();
+  const width = Math.ceil(wrap.scrollWidth);
+  const height = Math.ceil(wrap.scrollHeight);
+  const scale = 2;
+
+  // Serialize standalone XHTML inside SVG foreignObject (zero external assets -> untainted canvas!)
+  const styleText = Array.from(document.querySelectorAll("style")).map((s) => s.textContent).join("\n");
+  const clone = wrap.cloneNode(true);
+  const xhtml = new XMLSerializer().serializeToString(clone);
+  const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+    <foreignObject width="100%" height="100%">
+      <div xmlns="http://www.w3.org/1999/xhtml">
+        <style>${styleText}</style>
+        ${xhtml}
+      </div>
+    </foreignObject>
+  </svg>`;
+
+  const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(svgBlob);
+  try {
+    const img = new Image();
+    img.decoding = "sync";
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error("当前浏览器限制 SVG 转画布，请点「打印 / 存 PDF」保存"));
+      img.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0);
+    const pngUrl = canvas.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = pngUrl;
+    a.download = state.publicMode ? "f50pro-manual-public.png" : "f50pro-handover-dualqr.png";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setStatus(`导出成功（${canvas.width} × ${canvas.height} px 高清 PNG），请妥善保管私密版本！`);
+    return pngUrl;
+  } catch (e) {
+    setStatus(e.message || "导出失败，可使用「打印 / 存 PDF」替代", true);
+    throw e;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Wire events
+["in-ssid", "in-wifi-pw", "in-host", "in-root-pw", "in-kicker", "in-sim"].forEach((id) => {
+  $(id).addEventListener("input", updateAll);
+});
+$("btn-toggle-mode").addEventListener("click", () => {
+  state.publicMode = !state.publicMode;
+  updateAll();
+});
+$("btn-print").addEventListener("click", () => window.print());
+$("btn-export-png").addEventListener("click", () => exportCardToPNG());
+$("btn-pick-json").addEventListener("click", (e) => { e.stopPropagation(); $("file-input").click(); });
+$("dropzone").addEventListener("click", () => $("file-input").click());
+$("file-input").addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => loadCredentialsJSON(String(r.result || ""), f.name);
+  r.readAsText(f);
+});
+$("dropzone").addEventListener("dragover", (e) => { e.preventDefault(); $("dropzone").classList.add("dragover"); });
+$("dropzone").addEventListener("dragleave", () => $("dropzone").classList.remove("dragover"));
+$("dropzone").addEventListener("drop", (e) => {
+  e.preventDefault();
+  $("dropzone").classList.remove("dragover");
+  const f = e.dataTransfer?.files?.[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => loadCredentialsJSON(String(r.result || ""), f.name);
+  r.readAsText(f);
+});
+
+// Expose clean hook for automated tests
+window.__f50LoadJSON = loadCredentialsJSON;
+window.__f50ExportPNG = exportCardToPNG;
+
+updateAll();
+</script>
+</body>
+</html>

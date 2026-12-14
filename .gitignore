@@ -1,0 +1,38 @@
+# macOS
+.DS_Store
+*.swp
+
+# Private credentials, tokens & device backups (NEVER commit!)
+.env
+.env.*
+*credentials*.json
+*secret*
+*backup*
+*.mobileprovision
+*.p12
+*.cer
+*.pem
+*.key
+*.keystore
+*.jks
+
+# iOS / Xcode build artifacts
+ios/build/
+ios/F50Pro.xcodeproj/xcuserdata/
+ios/F50Pro.xcodeproj/project.xcworkspace/xcuserdata/
+*.ipa
+*.xcarchive
+*.dSYM
+
+# Android / Gradle build artifacts
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+
+# Generated private cards
+*boss-handover*
+*.local.png

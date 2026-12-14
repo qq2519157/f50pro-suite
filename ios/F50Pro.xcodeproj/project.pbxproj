@@ -1,0 +1,337 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0D2ACEACF242D73F0302BDB0 /* LiquidGlassKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D67BF7189E1E6D2EF3D80A9 /* LiquidGlassKit.swift */; };
+		1D3DFAE37D28D5F673D6CDCD /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBF909F2FF21F121A9837902 /* RootView.swift */; };
+		1EA5219CC056C0B808A2E506 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FCB24FEA60EE0B8304C26869 /* Assets.xcassets */; };
+		2CDD9CE625CD426C8ADC7D70 /* F50ProApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A9221435AAEE58838841102 /* F50ProApp.swift */; };
+		3EFA4FF87286DA3CA2117084 /* F50DeviceTwinView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19DAE313C196434CC6CBE65 /* F50DeviceTwinView.swift */; };
+		3F3DDD91EB66E04FA12E87F3 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD6B7E0CF41EE925AF265C0D /* KeychainStore.swift */; };
+		5AC723BAA5DF651AF6FFEF7A /* ProxyConfigImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8E2611D1A0AC48CEEBCE8F4 /* ProxyConfigImporter.swift */; };
+		7A1B2C3D4E5F60718293A4B5 /* WebAdminSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F5E4D3C2B1A0987654321FE /* WebAdminSheet.swift */; };
+		816FC59DBEE3C5231E72AFDF /* SimpleBossView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43474158674D12D83D31A945 /* SimpleBossView.swift */; };
+		830A250D1F809CFFCFB91989 /* DiagnosticsAndAddonsSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DF938D586377C786D81D124 /* DiagnosticsAndAddonsSheets.swift */; };
+		93717779917E6D29DF7082C1 /* SmartImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4176D08EDA2C92907649DA0 /* SmartImportSheet.swift */; };
+		B09B8AB1293FEF1FC66A9702 /* ProTabsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D72DB420290547822C533C3E /* ProTabsView.swift */; };
+		C819A88E366820264FC7D94E /* F50Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82E4B5CED08A664013209E41 /* F50Models.swift */; };
+		E37B7889CA41604E3B8D8980 /* InteractiveSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 419470A3D88E3EB69836C4E4 /* InteractiveSheets.swift */; };
+		E710341AAF7C2287A953AA7E /* F50ProAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49D5C0D73E768118925028D7 /* F50ProAPIClient.swift */; };
+		F698725745AD198E166A9038 /* F50Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = A03EAEA30D3901BDACDE68F8 /* F50Store.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		2A9221435AAEE58838841102 /* F50ProApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = F50ProApp.swift; path = Sources/App/F50ProApp.swift; sourceTree = "<group>"; };
+		419470A3D88E3EB69836C4E4 /* InteractiveSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = InteractiveSheets.swift; path = Sources/Views/InteractiveSheets.swift; sourceTree = "<group>"; };
+		43474158674D12D83D31A945 /* SimpleBossView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SimpleBossView.swift; path = Sources/Views/SimpleBossView.swift; sourceTree = "<group>"; };
+		49D5C0D73E768118925028D7 /* F50ProAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = F50ProAPIClient.swift; path = Sources/Services/F50ProAPIClient.swift; sourceTree = "<group>"; };
+		4D67BF7189E1E6D2EF3D80A9 /* LiquidGlassKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiquidGlassKit.swift; path = Sources/DesignSystem/LiquidGlassKit.swift; sourceTree = "<group>"; };
+		4EA0D9F748AAC036ED44C143 /* F50Pro.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = F50Pro.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6F5E4D3C2B1A0987654321FE /* WebAdminSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WebAdminSheet.swift; path = Sources/Views/WebAdminSheet.swift; sourceTree = "<group>"; };
+		82E4B5CED08A664013209E41 /* F50Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = F50Models.swift; path = Sources/Models/F50Models.swift; sourceTree = "<group>"; };
+		8DF938D586377C786D81D124 /* DiagnosticsAndAddonsSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DiagnosticsAndAddonsSheets.swift; path = Sources/Views/DiagnosticsAndAddonsSheets.swift; sourceTree = "<group>"; };
+		A03EAEA30D3901BDACDE68F8 /* F50Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = F50Store.swift; path = Sources/State/F50Store.swift; sourceTree = "<group>"; };
+		A19DAE313C196434CC6CBE65 /* F50DeviceTwinView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = F50DeviceTwinView.swift; path = Sources/Views/F50DeviceTwinView.swift; sourceTree = "<group>"; };
+		AD6B7E0CF41EE925AF265C0D /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KeychainStore.swift; path = Sources/Services/KeychainStore.swift; sourceTree = "<group>"; };
+		B714AE17F5D767B2D922EC4C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Resources/Info.plist; sourceTree = "<group>"; };
+		CBF909F2FF21F121A9837902 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RootView.swift; path = Sources/Views/RootView.swift; sourceTree = "<group>"; };
+		D4176D08EDA2C92907649DA0 /* SmartImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SmartImportSheet.swift; path = Sources/Views/SmartImportSheet.swift; sourceTree = "<group>"; };
+		D72DB420290547822C533C3E /* ProTabsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProTabsView.swift; path = Sources/Views/ProTabsView.swift; sourceTree = "<group>"; };
+		E8E2611D1A0AC48CEEBCE8F4 /* ProxyConfigImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProxyConfigImporter.swift; path = Sources/Services/ProxyConfigImporter.swift; sourceTree = "<group>"; };
+		FCB24FEA60EE0B8304C26869 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CA8003021206097066E984FF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5151B46607EBC8890D8DFCC2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4EA0D9F748AAC036ED44C143 /* F50Pro.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		931BAC40E0989DC841B8C1D2 = {
+			isa = PBXGroup;
+			children = (
+				2A9221435AAEE58838841102 /* F50ProApp.swift */,
+				4D67BF7189E1E6D2EF3D80A9 /* LiquidGlassKit.swift */,
+				82E4B5CED08A664013209E41 /* F50Models.swift */,
+				AD6B7E0CF41EE925AF265C0D /* KeychainStore.swift */,
+				E8E2611D1A0AC48CEEBCE8F4 /* ProxyConfigImporter.swift */,
+				49D5C0D73E768118925028D7 /* F50ProAPIClient.swift */,
+				A03EAEA30D3901BDACDE68F8 /* F50Store.swift */,
+				A19DAE313C196434CC6CBE65 /* F50DeviceTwinView.swift */,
+				43474158674D12D83D31A945 /* SimpleBossView.swift */,
+				D72DB420290547822C533C3E /* ProTabsView.swift */,
+				419470A3D88E3EB69836C4E4 /* InteractiveSheets.swift */,
+				D4176D08EDA2C92907649DA0 /* SmartImportSheet.swift */,
+				8DF938D586377C786D81D124 /* DiagnosticsAndAddonsSheets.swift */,
+				6F5E4D3C2B1A0987654321FE /* WebAdminSheet.swift */,
+				CBF909F2FF21F121A9837902 /* RootView.swift */,
+				FCB24FEA60EE0B8304C26869 /* Assets.xcassets */,
+				B714AE17F5D767B2D922EC4C /* Info.plist */,
+				5151B46607EBC8890D8DFCC2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B0F2DEC3E416293A0C8E9A7D /* F50Pro */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D228803740E194D4EBA592AC /* Build configuration list for PBXNativeTarget "F50Pro" */;
+			buildPhases = (
+				28BE49E1E42D704C38EEA420 /* Sources */,
+				CA8003021206097066E984FF /* Frameworks */,
+				E26E44B743A848DED8844ED9 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = F50Pro;
+			productName = F50Pro;
+			productReference = 4EA0D9F748AAC036ED44C143 /* F50Pro.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1694C9000965CEDB0187514C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = 3D9126472EB99A9F5312E13E /* Build configuration list for PBXProject "F50Pro" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = 931BAC40E0989DC841B8C1D2;
+			productRefGroup = 5151B46607EBC8890D8DFCC2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B0F2DEC3E416293A0C8E9A7D /* F50Pro */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E26E44B743A848DED8844ED9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1EA5219CC056C0B808A2E506 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		28BE49E1E42D704C38EEA420 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2CDD9CE625CD426C8ADC7D70 /* F50ProApp.swift in Sources */,
+				0D2ACEACF242D73F0302BDB0 /* LiquidGlassKit.swift in Sources */,
+				C819A88E366820264FC7D94E /* F50Models.swift in Sources */,
+				3F3DDD91EB66E04FA12E87F3 /* KeychainStore.swift in Sources */,
+				5AC723BAA5DF651AF6FFEF7A /* ProxyConfigImporter.swift in Sources */,
+				E710341AAF7C2287A953AA7E /* F50ProAPIClient.swift in Sources */,
+				F698725745AD198E166A9038 /* F50Store.swift in Sources */,
+				3EFA4FF87286DA3CA2117084 /* F50DeviceTwinView.swift in Sources */,
+				816FC59DBEE3C5231E72AFDF /* SimpleBossView.swift in Sources */,
+				B09B8AB1293FEF1FC66A9702 /* ProTabsView.swift in Sources */,
+				E37B7889CA41604E3B8D8980 /* InteractiveSheets.swift in Sources */,
+				93717779917E6D29DF7082C1 /* SmartImportSheet.swift in Sources */,
+				830A250D1F809CFFCFB91989 /* DiagnosticsAndAddonsSheets.swift in Sources */,
+				7A1B2C3D4E5F60718293A4B5 /* WebAdminSheet.swift in Sources */,
+				1D3DFAE37D28D5F673D6CDCD /* RootView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1B415481350FE2E57D80AEFB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Resources/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.6.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ing.yushu.f50pro;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		8A68E537A356E65FDFB0DABC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A4120BC6839B3327E54EEA4F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		C84B40DF1F5FAB4507E6E82D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Resources/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.6.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ing.yushu.f50pro;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3D9126472EB99A9F5312E13E /* Build configuration list for PBXProject "F50Pro" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8A68E537A356E65FDFB0DABC /* Debug */,
+				A4120BC6839B3327E54EEA4F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D228803740E194D4EBA592AC /* Build configuration list for PBXNativeTarget "F50Pro" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1B415481350FE2E57D80AEFB /* Debug */,
+				C84B40DF1F5FAB4507E6E82D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 1694C9000965CEDB0187514C /* Project object */;
+}

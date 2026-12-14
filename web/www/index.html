@@ -1,0 +1,3045 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="F50 Pro" />
+<meta name="theme-color" content="#eaf2ff" id="meta-theme-color" />
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" type="image/svg+xml" href="./icon.svg" />
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+<title>中兴 F50 Pro 控制台 · OpenWrt 便携软路由</title>
+<style>
+:root {
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --surface-strong: #ffffff;
+  --well: #f4f6fa;
+  --border: rgba(16, 23, 37, 0.06);
+  --line: #e9edf3;
+  --shadow-card: 0 2px 14px rgba(16, 23, 37, 0.045);
+  --shadow-float: 0 10px 28px rgba(16, 23, 37, 0.09);
+  --text-1: #101725;
+  --text-2: #6b7688;
+  --text-3: #94a0b2;
+  --accent: #175fff;
+  --accent-soft: rgba(23, 95, 255, 0.11);
+  --green: #06bb88;
+  --amber: #f59e0b;
+  --cyan: #06b6d4;
+  --purple: #7c3aed;
+  --purple-soft: rgba(124, 58, 237, 0.12);
+  --red: #ef4444;
+  --sky-top: #eaf2ff;
+  --sky-mid: #f1f6ff;
+  --bar-muted: #c2d7ff;
+  --tabbar-bg: rgba(255, 255, 255, 0.96);
+  --modal-backdrop: rgba(15, 23, 42, 0.36);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+[data-theme="dark"] {
+  --bg: #0a101d;
+  --surface: #121b2e;
+  --surface-strong: #162238;
+  --well: rgba(255, 255, 255, 0.055);
+  --border: rgba(255, 255, 255, 0.075);
+  --line: rgba(255, 255, 255, 0.08);
+  --shadow-card: 0 4px 18px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.46);
+  --text-1: #f1f5f9;
+  --text-2: #94a3b8;
+  --text-3: #64748b;
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, 0.18);
+  --green: #10b981;
+  --purple: #a855f7;
+  --purple-soft: rgba(168, 85, 247, 0.18);
+  --sky-top: #0d1830;
+  --sky-mid: #0a1224;
+  --bar-muted: rgba(59, 130, 246, 0.28);
+  --tabbar-bg: rgba(15, 23, 40, 0.96);
+  --modal-backdrop: rgba(2, 6, 15, 0.64);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text-1);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  transition: background 0.22s ease, color 0.18s ease;
+}
+
+.sky-wash {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 360px;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 68%, transparent 100%);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: calc(14px + var(--safe-top)) 16px calc(88px + var(--safe-bottom));
+}
+
+.surface { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-card); border-radius: 20px; }
+.surface-strong { background: var(--surface-strong); border: 1px solid var(--border); box-shadow: var(--shadow-float); border-radius: 24px; }
+.pill-btn { background: var(--surface); border: 1px solid var(--border); box-shadow: 0 2px 10px rgba(16, 23, 37, 0.06); border-radius: 999px; }
+.well { background: var(--well); border: 1px solid var(--line); border-radius: 14px; }
+
+/* Header */
+.topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.header-left { min-width: 0; }
+.title-btn {
+  display: inline-flex; align-items: center; gap: 5px; border: none; background: transparent; padding: 0;
+  color: var(--text-1); font-size: 22px; font-weight: 700; letter-spacing: -0.3px; white-space: nowrap; cursor: pointer;
+}
+.conn-line { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.conn-sep { width: 1px; height: 11px; background: var(--line); }
+
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); flex-shrink: 0; }
+.status-dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: pulseDot 1.2s infinite; }
+.status-dot.off  { background: var(--text-3); box-shadow: none; }
+@keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.top-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; padding-top: 2px; }
+.icon-btn {
+  width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-1); cursor: pointer; padding: 0; transition: transform 0.15s ease;
+}
+.icon-btn:active { transform: scale(0.92); }
+.icon-btn svg { width: 17px; height: 17px; }
+
+/* Banner */
+.banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; margin-bottom: 10px; border-radius: 16px; font-size: 12px; cursor: pointer;
+}
+.banner.info { background: rgba(23, 95, 255, 0.09); border: 1px solid rgba(23, 95, 255, 0.2); }
+.banner.warn { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.32); }
+.banner-title { font-weight: 700; color: var(--text-1); font-size: 12.5px; }
+.banner-sub { color: var(--text-2); font-size: 11.5px; margin-top: 2px; line-height: 1.35; }
+.banner-cta { flex-shrink: 0; padding: 5px 11px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 600; }
+.banner.warn .banner-cta { background: var(--amber); color: #111827; }
+
+/* Hero Stage: Blue Dotted Particle Wave + TRUE 3D Angled ZTE F50 Pro */
+.wave-stage {
+  position: relative; width: calc(100% + 32px); margin: -4px -16px 12px; height: 242px;
+  overflow: hidden; display: flex; align-items: center; justify-content: center; flex-direction: column;
+}
+#wave-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+
+.f50-3d-scene { position: relative; z-index: 2; width: 244px; height: 166px; display: flex; align-items: center; justify-content: center; perspective: 820px; margin-top: -12px; }
+.f50-3d-shadow {
+  position: absolute; bottom: 10px; width: 162px; height: 46px; border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(16, 23, 37, 0.28) 0%, rgba(23, 95, 255, 0.13) 48%, transparent 74%);
+  filter: blur(8px); transform: rotate(-10deg); animation: shadowFloat 4.6s ease-in-out infinite alternate;
+}
+[data-theme="dark"] .f50-3d-shadow { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.65) 0%, rgba(59, 130, 246, 0.24) 52%, transparent 76%); }
+@keyframes shadowFloat { from { transform: rotate(-10deg) scale(1); opacity: 0.9; } to { transform: rotate(-10deg) scale(0.92); opacity: 0.68; } }
+
+.f50-3d-prism {
+  position: relative; width: 154px; height: 154px; transform-style: preserve-3d;
+  transform: rotateX(52deg) rotateZ(-26deg); animation: deviceFloat 4.6s ease-in-out infinite alternate; cursor: pointer;
+}
+@keyframes deviceFloat { from { transform: translateY(0px) rotateX(52deg) rotateZ(-26deg); } to { transform: translateY(-6px) rotateX(50deg) rotateZ(-24deg); } }
+
+.f50-3d-layer { position: absolute; inset: 0; border-radius: 25px; pointer-events: none; }
+.f50-3d-l5 { transform: translateZ(-16px); background: #8e96a3; box-shadow: 0 2px 6px rgba(0,0,0,0.28); }
+.f50-3d-l4 { transform: translateZ(-13px); background: linear-gradient(135deg, #c7cdd8 0%, #9ea6b3 55%, #848c99 100%); }
+.f50-3d-l3 { transform: translateZ(-10px); background: linear-gradient(135deg, #d7dce5 0%, #b5bcc8 55%, #969fab 100%); }
+.f50-3d-l2 { transform: translateZ(-7px);  background: linear-gradient(135deg, #e5e8ef 0%, #cbd1dc 55%, #aeb6c3 100%); }
+.f50-3d-l1 { transform: translateZ(-3.5px); background: linear-gradient(135deg, #f3f4f7 0%, #dee2ea 60%, #c6ccd6 100%); }
+
+.f50-3d-usbc {
+  position: absolute; left: 50%; bottom: -2px; width: 30px; height: 9px; transform-origin: center top;
+  transform: translateX(-50%) translateZ(-4px) rotateX(-90deg); border-radius: 5px;
+  background: #1b202b; border: 1.5px solid #9aa2b0; display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+.f50-3d-usbc::after { content: ""; width: 15px; height: 2.2px; border-radius: 2px; background: #9ca3af; }
+
+.f50-3d-redbtn {
+  position: absolute; right: -7px; top: 56px; width: 8px; height: 34px; border: none; padding: 0;
+  border-radius: 0 4px 4px 0; background: linear-gradient(180deg, #ef4444 0%, #dc2626 70%, #b91c1c 100%);
+  transform: translateZ(-5px); box-shadow: 2px 4px 8px rgba(220, 38, 38, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.45); cursor: pointer;
+}
+.f50-3d-redbtn::after { content: ""; position: absolute; inset: 0; border-radius: 0 4px 4px 0; background: #991b1b; transform: translateZ(-5px); }
+.f50-3d-sim { position: absolute; left: -3px; bottom: 28px; width: 3px; height: 34px; border-radius: 2px; background: #9aa2b0; transform: translateZ(-6px); }
+
+.f50-3d-top {
+  position: relative; width: 154px; height: 154px; border-radius: 24px;
+  background: linear-gradient(135deg, #ffffff 0%, #f6f7f9 55%, #eaedf2 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: inset 0 1.5px 3px rgba(255, 255, 255, 1), inset 0 -2px 5px rgba(15, 23, 42, 0.08);
+  overflow: hidden; transform: translateZ(0px);
+}
+.f50-3d-top::after { content: ""; position: absolute; inset: 0; background: linear-gradient(118deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.06) 36%, transparent 55%); pointer-events: none; z-index: 4; }
+
+.f50-visor {
+  position: relative; z-index: 2; margin: 6px 6px 0; height: 35px; border-radius: 12px;
+  background: linear-gradient(180deg, #161920 0%, #0d0f14 100%);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 9px 0 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.visor-leds { display: flex; align-items: center; gap: 10px; }
+.led-icon { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; transition: color 0.18s ease, filter 0.18s ease; }
+.led-icon svg { width: 15px; height: 15px; }
+.badge-5g {
+  position: relative; width: 28px; height: 22px; border-radius: 7px;
+  background: linear-gradient(180deg, #e12424, #c91818); color: #111318; font-weight: 900; font-size: 10.5px;
+  display: flex; align-items: center; justify-content: center; letter-spacing: -0.4px;
+}
+.badge-5g sup { font-size: 7px; position: absolute; top: 1px; right: 2px; font-weight: 900; }
+.f50-flutes { position: absolute; inset: 47px 0 7px 0; display: flex; flex-direction: column; justify-content: space-between; padding: 2px 0; }
+.f50-flute { height: 4.5px; background: linear-gradient(180deg, rgba(0, 0, 0, 0.065), rgba(255, 255, 255, 0.78)); }
+.f50-nfc { position: absolute; z-index: 2; left: 50%; top: 88px; transform: translateX(-50%); width: 23px; height: 23px; border-radius: 6px; background: #767980; color: #f8fafc; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+
+.sys-pill {
+  position: relative; z-index: 3; display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 17px; border-radius: 999px; background: var(--surface-strong); border: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(16, 23, 37, 0.09); color: var(--text-1); font-size: 13px; font-weight: 700;
+  cursor: pointer; margin-top: -2px; transition: transform 0.14s ease;
+}
+.sys-pill:active { transform: scale(0.96); }
+.sys-pill svg { width: 15px; height: 15px; color: var(--accent); }
+
+.led-sub { position: relative; z-index: 3; display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 11.5px; color: var(--text-2); font-weight: 600; }
+.led-dot-mini { width: 8px; height: 8px; border-radius: 50%; display: inline-block; vertical-align: middle; margin-right: 4px; transition: background 0.16s ease, box-shadow 0.16s ease; }
+
+/* Big Speed Card */
+.speed-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 17px 18px; margin-bottom: 12px; }
+.spd-col { flex: 1; min-width: 0; }
+.spd-lbl { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); font-weight: 500; }
+.spd-val { margin-top: 5px; font-size: 24px; font-weight: 700; letter-spacing: -0.6px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.spd-unit { font-size: 12px; font-weight: 600; color: var(--text-2); margin-left: 3px; }
+.gauge-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 8px; border: none; background: transparent; color: var(--accent); cursor: pointer; flex-shrink: 0; }
+.gauge-btn span { font-size: 11.5px; font-weight: 600; }
+
+/* 2x2 Bento Quick Grid */
+.bento-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.bento-tile {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+  padding: 14px; min-height: 106px; text-align: left; color: var(--text-1); cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.bento-tile:active { transform: scale(0.97); }
+.bento-tile.active-purple { border-color: rgba(124, 58, 237, 0.36); background: linear-gradient(155deg, rgba(124, 58, 237, 0.11) 0%, var(--surface) 64%); }
+.bento-tile.active-green  { border-color: rgba(6, 187, 136, 0.34); background: linear-gradient(155deg, rgba(6, 187, 136, 0.09) 0%, var(--surface) 64%); }
+.bento-tile.active-blue   { border-color: rgba(23, 95, 255, 0.3);  background: linear-gradient(155deg, rgba(23, 95, 255, 0.08) 0%, var(--surface) 64%); }
+
+.bento-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.q-ico { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background 0.2s ease, color 0.2s ease; }
+.q-ico svg { width: 17px; height: 17px; }
+.q-ico.purple { background: var(--purple-soft); color: var(--purple); }
+.q-ico.blue   { background: var(--accent-soft); color: var(--accent); }
+.q-ico.cyan   { background: rgba(6, 182, 212, 0.13); color: var(--cyan); }
+.q-ico.green  { background: rgba(6, 187, 136, 0.13); color: var(--green); }
+.bento-tile.active-purple .q-ico.purple { background: var(--purple); color: #fff; }
+.bento-tile.active-green  .q-ico.green  { background: var(--green); color: #fff; }
+
+.bento-badge {
+  font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 999px;
+  background: var(--well); color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.bento-badge.purple { background: var(--purple-soft); color: var(--purple); }
+.bento-badge.blue   { background: var(--accent-soft); color: var(--accent); }
+.bento-badge.cyan   { background: rgba(6, 182, 212, 0.15); color: var(--cyan); }
+.bento-badge.green  { background: rgba(6, 187, 136, 0.14); color: var(--green); }
+.bento-badge.amber  { background: rgba(245, 158, 11, 0.15); color: var(--amber); }
+
+.bento-foot { min-width: 0; }
+.q-title { font-size: 14.5px; font-weight: 700; color: var(--text-1); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-sub { font-size: 11.5px; color: var(--text-2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Monthly Usage + 7-Day Bar Chart */
+.usage-card { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; padding: 17px 18px; margin-bottom: 12px; }
+.usage-left { flex-shrink: 0; }
+.usage-title { font-size: 13px; font-weight: 700; color: var(--text-1); }
+.usage-big { font-size: 27px; font-weight: 750; letter-spacing: -0.6px; margin-top: 8px; font-variant-numeric: tabular-nums; line-height: 1.08; }
+.usage-big small { font-size: 13px; font-weight: 600; color: var(--text-2); margin-left: 2px; }
+.usage-sub { font-size: 12px; color: var(--text-2); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.bar-chart { display: flex; align-items: flex-end; gap: 8px; height: 76px; flex: 1; justify-content: flex-end; }
+.bar-col { display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; border: none; background: transparent; padding: 0; }
+.bar-pill { width: 14px; border-radius: 5px; background: var(--bar-muted); transition: height 0.35s ease, transform 0.15s ease; }
+.bar-col.today .bar-pill { background: var(--accent); }
+.bar-col:active .bar-pill { transform: scaleY(0.94); }
+.bar-day { font-size: 10.5px; color: var(--text-3); font-weight: 600; }
+.bar-col.today .bar-day { color: var(--accent); font-weight: 700; }
+
+/* Proxy / Node Tab Styles */
+.pill-scroll {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 10px;
+  scrollbar-width: none;
+}
+.pill-scroll::-webkit-scrollbar { display: none; }
+
+.filter-pill {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.filter-pill.active { background: var(--accent); color: #fff; border-color: transparent; }
+.filter-pill.purple.active { background: var(--purple); color: #fff; }
+
+.node-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.node-card {
+  padding: 11px 12px;
+  border-radius: 15px;
+  background: var(--well);
+  border: 1.5px solid var(--line);
+  text-align: left;
+  color: var(--text-1);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 70px;
+  transition: transform 0.13s ease, border-color 0.18s ease, background 0.18s ease;
+}
+.node-card:active { transform: scale(0.97); }
+.node-card.selected {
+  border-color: var(--purple);
+  background: linear-gradient(150deg, var(--purple-soft) 0%, var(--surface) 75%);
+}
+.node-name { font-size: 12.5px; font-weight: 700; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.node-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.delay-tag { font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.14); }
+.delay-tag.fast { color: var(--green); background: rgba(6, 187, 136, 0.13); }
+.delay-tag.mid  { color: var(--amber); background: rgba(245, 158, 11, 0.14); }
+.delay-tag.bad  { color: var(--red); background: rgba(239, 68, 68, 0.13); }
+
+/* Sub-Tab Bar (Network | SMS, Sub URL | Local Upload) */
+.sub-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.sub-tab {
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.sub-tab.active { background: var(--surface); color: var(--accent); box-shadow: 0 2px 8px rgba(16, 23, 37, 0.06); }
+
+/* 3-Node Visual Network Topology */
+.topo-card { padding: 18px 14px; margin-bottom: 12px; background: linear-gradient(180deg, var(--sky-top) 0%, var(--surface) 100%); }
+.topo-row { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: 4px; text-align: center; }
+.topo-node { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.topo-circle { width: 48px; height: 48px; border-radius: 50%; background: var(--surface-strong); border: 1px solid var(--border); box-shadow: 0 4px 14px rgba(16, 23, 37, 0.08); display: flex; align-items: center; justify-content: center; color: var(--accent); }
+.topo-circle svg { width: 22px; height: 22px; }
+.topo-mini-f50 { width: 48px; height: 48px; border-radius: 11px; background: linear-gradient(145deg, #ffffff, #eceef2); border: 1px solid rgba(16, 23, 37, 0.14); box-shadow: 0 8px 16px rgba(16, 23, 37, 0.18); padding: 3px; display: flex; flex-direction: column; justify-content: space-between; transform: perspective(260px) rotateX(24deg) rotateZ(-10deg); }
+.topo-mini-visor { height: 13px; border-radius: 4px; background: #111318; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.topo-mini-dots { display: flex; gap: 3px; }
+.topo-mini-dots i { width: 4.5px; height: 4.5px; border-radius: 50%; display: block; }
+.topo-mini-5g { width: 10px; height: 7px; border-radius: 2px; background: #dc2626; }
+.topo-mini-n { width: 11px; height: 11px; border-radius: 3px; background: #767980; color: #fff; font-size: 7px; font-weight: 800; margin: 0 auto 5px; display: flex; align-items: center; justify-content: center; }
+.topo-link { width: 34px; height: 3px; background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 8px); border-radius: 2px; margin-bottom: 30px; animation: topoFlow 1.2s linear infinite; }
+.topo-link.offline { background: repeating-linear-gradient(90deg, var(--red) 0 4px, transparent 4px 8px); animation: none; }
+@keyframes topoFlow { from { background-position: 0 0; } to { background-position: 16px 0; } }
+.topo-name { font-size: 12.5px; font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+.topo-meta { font-size: 11px; color: var(--text-2); margin-top: -2px; }
+
+/* Section Cards */
+.card { padding: 15px 16px; margin-bottom: 12px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.card-title { font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+.card-title svg { width: 16px; height: 16px; color: var(--accent); }
+
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--well); color: var(--text-2); white-space: nowrap; }
+.chip.green  { background: rgba(6, 187, 136, 0.14); color: var(--green); }
+.chip.blue   { background: var(--accent-soft); color: var(--accent); }
+.chip.purple { background: var(--purple-soft); color: var(--purple); }
+.chip.amber  { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+.chip.cyan   { background: rgba(6, 182, 212, 0.15); color: var(--cyan); }
+.chip.red    { background: rgba(239, 68, 68, 0.14); color: var(--red); }
+
+/* Telemetry Grid */
+.stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.stat-box { padding: 10px 12px; }
+.stat-k { font-size: 11px; color: var(--text-2); }
+.stat-v { font-size: 14px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.stat-bar { height: 4px; border-radius: 999px; background: rgba(148, 163, 184, 0.22); margin-top: 6px; overflow: hidden; }
+.stat-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.35s ease; }
+
+/* SIM 2x2 Matrix */
+.sim-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.sim-card { padding: 11px 12px; border-radius: 16px; background: var(--well); border: 1.5px solid var(--line); cursor: pointer; text-align: left; color: var(--text-1); transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease; }
+.sim-card:active { transform: scale(0.97); }
+.sim-card.active { background: rgba(6, 187, 136, 0.11); border-color: var(--green); }
+.sim-card-top { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700; }
+.sim-card-op { font-size: 12px; color: var(--text-2); margin-top: 5px; }
+.sim-card.active .sim-card-op { color: var(--green); font-weight: 600; }
+
+/* Segmented Controls */
+.seg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 12px; }
+.seg-grid.three { grid-template-columns: repeat(3, 1fr); }
+.seg-btn { padding: 9px 10px; border-radius: 13px; border: 1px solid var(--line); background: var(--well); color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; transition: all 0.16s ease; }
+.seg-btn.active { background: var(--accent); color: #fff; border-color: transparent; box-shadow: 0 4px 12px rgba(23, 95, 255, 0.24); }
+.seg-btn.purple.active { background: var(--purple); box-shadow: 0 4px 12px rgba(124, 58, 237, 0.26); }
+
+/* List Rows */
+.list-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--well); border: 1px solid var(--line); margin-bottom: 8px; }
+.list-row:last-child { margin-bottom: 0; }
+.list-main { min-width: 0; flex: 1; }
+.list-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-sub { font-size: 11.5px; color: var(--text-2); margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Buttons & Inputs */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: 13px; border: 1px solid var(--line); background: var(--well); color: var(--text-1); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: transform 0.14s ease, opacity 0.15s ease; }
+.btn:active { transform: scale(0.96); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #fff; border-color: transparent; box-shadow: 0 4px 14px rgba(23, 95, 255, 0.24); }
+.btn-purple { background: var(--purple); color: #fff; border-color: transparent; box-shadow: 0 4px 14px rgba(124, 58, 237, 0.26); }
+.btn-danger { background: rgba(239, 68, 68, 0.13); color: var(--red); border-color: rgba(239, 68, 68, 0.28); }
+.btn-sm { padding: 6px 10px; font-size: 11.5px; border-radius: 10px; }
+.btn-block { width: 100%; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.input { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--well); color: var(--text-1); font-size: 13.5px; outline: none; font-family: inherit; }
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field-lbl { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
+.field-group { margin-bottom: 11px; }
+
+/* SMS Cards */
+.sms-item { padding: 12px 13px; border-radius: 16px; background: var(--well); border: 1px solid var(--line); margin-bottom: 9px; }
+.sms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.sms-sender { font-size: 13px; font-weight: 700; }
+.sms-date { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.sms-body { font-size: 13px; line-height: 1.5; color: var(--text-1); word-break: break-word; }
+.sms-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; }
+.otp-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; border: none; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+
+/* Switch */
+.switch { position: relative; width: 44px; height: 26px; border-radius: 999px; background: rgba(148, 163, 184, 0.35); border: none; cursor: pointer; transition: background 0.2s ease; flex-shrink: 0; padding: 0; }
+.switch.on { background: var(--accent); }
+.switch.on.purple { background: var(--purple); }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.2); transition: transform 0.2s cubic-bezier(.34,1.56,.64,1); }
+.switch.on::after { transform: translateX(18px); }
+
+/* LED Swatch Row */
+.swatch-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
+.swatch { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--well); color: var(--text-1); font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.swatch.selected { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Bottom Navigation Bar */
+.tabbar-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 520px; z-index: 40; margin: 0; }
+.tabbar {
+  width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  padding: 6px 8px calc(8px + var(--safe-bottom)); border-radius: 20px 20px 0 0;
+  background: var(--tabbar-bg); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(16, 23, 37, 0.045);
+}
+.tab-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 46px; border-radius: 12px; border: none; background: transparent; color: var(--text-2); font-size: 10.5px; font-weight: 600; cursor: pointer; transition: color 0.16s ease; }
+.tab-btn svg { width: 19px; height: 19px; }
+.tab-btn.active { color: var(--accent); }
+
+/* Tab Panels */
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* Modals */
+.modal-overlay { position: fixed; inset: 0; z-index: 80; background: var(--modal-backdrop); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: none; align-items: flex-end; justify-content: center; padding: 16px 14px calc(16px + var(--safe-bottom)); }
+.modal-overlay.open { display: flex; }
+.modal-sheet { width: 100%; max-width: 460px; max-height: 680px; overflow-y: auto; padding: 18px; animation: sheetUp 0.22s cubic-bezier(.22,1,.36,1); }
+@keyframes sheetUp { from { opacity: 0; transform: translateY(20px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.modal-title { font-size: 16px; font-weight: 700; }
+
+.qr-frame { background: #ffffff; border-radius: 18px; padding: 14px; width: 212px; height: 212px; margin: 10px auto 12px; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); }
+.qr-frame img { width: 184px; height: 184px; image-rendering: pixelated; display: block; }
+
+/* Toast */
+.toast { position: fixed; top: calc(14px + var(--safe-top)); left: 50%; transform: translateX(-50%) translateY(-24px); z-index: 120; padding: 10px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: #fff; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26); opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease; max-width: calc(100vw - 32px); text-align: center; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.err  { background: rgba(220, 38, 38, 0.92); }
+.toast.ok   { background: rgba(6, 187, 136, 0.94); }
+
+.muted { color: var(--text-2); font-size: 12px; line-height: 1.5; }
+.hidden { display: none !important; }
+.divider { height: 1px; background: var(--line); margin: 12px 0; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+@media (min-width: 720px) { .modal-overlay { align-items: center; } }
+</style>
+</head>
+<body>
+
+<div class="sky-wash" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<div class="app-shell">
+  <!-- Header -->
+  <header class="topbar">
+    <div class="header-left">
+      <button class="title-btn" id="btn-header-title" type="button" title="连接与登录设置">
+        <span id="title-text">中兴 F50 Pro</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="conn-line">
+        <span class="status-dot off" id="status-dot"></span>
+        <span id="conn-state">正在连接</span>
+        <span class="conn-sep"></span>
+        <span id="conn-carrier">等待 F50 Pro 响应</span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn pill-btn" id="btn-top-qr" type="button" title="热点扫码分享" aria-label="热点二维码">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2"/></svg>
+      </button>
+      <button class="icon-btn pill-btn" id="btn-theme" type="button" title="切换浅色 / 深色" aria-label="切换主题">
+        <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+      <button class="icon-btn pill-btn" id="btn-open-connect" type="button" title="路由器登录与地址" aria-label="连接设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Context Banner -->
+  <div id="context-banner" class="banner info" role="button" tabindex="0">
+    <div>
+      <div class="banner-title" id="banner-title">正在连接 F50 Pro 路由器</div>
+      <div class="banner-sub" id="banner-sub">请确保手机或电脑已连接到 F50 Pro 热点，点击可手动填写地址或登录</div>
+    </div>
+    <span class="banner-cta" id="banner-cta">登录设置</span>
+  </div>
+
+  <!-- ===================== TAB 1: 首页 ===================== -->
+  <section class="tab-panel active" id="tab-overview">
+    <div class="wave-stage" id="wave-stage">
+      <canvas id="wave-canvas" aria-hidden="true"></canvas>
+      <div class="f50-3d-scene">
+        <div class="f50-3d-shadow"></div>
+        <div class="f50-3d-prism" id="f50-3d-prism" title="点击机身右侧小红键快捷遥控">
+          <div class="f50-3d-layer f50-3d-l5"></div>
+          <div class="f50-3d-layer f50-3d-l4"></div>
+          <div class="f50-3d-layer f50-3d-l3"></div>
+          <div class="f50-3d-layer f50-3d-l2"></div>
+          <div class="f50-3d-layer f50-3d-l1"></div>
+          <div class="f50-3d-sim"></div>
+          <div class="f50-3d-usbc"></div>
+          <button class="f50-3d-redbtn" id="btn-3d-red" type="button" aria-label="实体红键"></button>
+          <div class="f50-3d-top">
+            <div class="f50-visor">
+              <div class="visor-leds">
+                <span class="led-icon" id="twin-wifi-led">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
+                </span>
+                <span class="led-icon" id="twin-net-led">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="15" width="4" height="6" rx="1.4"/><rect x="10" y="10" width="4" height="11" rx="1.4"/><rect x="17" y="4" width="4" height="17" rx="1.4"/></svg>
+                </span>
+              </div>
+              <div class="badge-5g">5G<sup>+</sup></div>
+            </div>
+            <div class="f50-flutes">
+              <div class="f50-flute"></div><div class="f50-flute"></div><div class="f50-flute"></div><div class="f50-flute"></div>
+              <div class="f50-flute"></div><div class="f50-flute"></div><div class="f50-flute"></div>
+            </div>
+            <div class="f50-nfc">N</div>
+          </div>
+        </div>
+      </div>
+
+      <button class="sys-pill" id="btn-sys-pill" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        <span id="sys-pill-txt">OpenWrt</span>
+      </button>
+
+      <div class="led-sub">
+        <span><i class="led-dot-mini" id="dot-wifi"></i>Wi-Fi <b id="lbl-wifi">灭灯</b></span>
+        <span>·</span>
+        <span><i class="led-dot-mini" id="dot-net"></i>信号 <b id="lbl-net">灭灯</b></span>
+      </div>
+    </div>
+
+    <!-- 2x2 Primary Bento Grid (Proxy Toggle | Region Nodes | Subscriptions | Wi-Fi & SIM) -->
+    <div class="bento-grid">
+      <button class="bento-tile surface" id="tile-proxy" type="button">
+        <div class="bento-top">
+          <div class="q-ico purple">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <span class="bento-badge" id="tile-proxy-badge">待连接</span>
+        </div>
+        <div class="bento-foot">
+          <div class="q-title">智能分流</div>
+          <div class="q-sub" id="tile-proxy-sub">连接路由后一键启停</div>
+        </div>
+      </button>
+
+      <button class="bento-tile surface" id="tile-nodes" type="button">
+        <div class="bento-top">
+          <div class="q-ico blue">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
+          <span class="bento-badge blue" id="tile-node-delay">选线路 ›</span>
+        </div>
+        <div class="bento-foot">
+          <div class="q-title">出口线路</div>
+          <div class="q-sub" id="tile-node-now">等待同步策略组</div>
+        </div>
+      </button>
+
+      <button class="bento-tile surface" id="tile-subs" type="button">
+        <div class="bento-top">
+          <div class="q-ico cyan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </div>
+          <span class="bento-badge cyan">导入 / 更新</span>
+        </div>
+        <div class="bento-foot">
+          <div class="q-title">规则与配置</div>
+          <div class="q-sub" id="tile-subs-sub">远程规则源 / 上传 YAML</div>
+        </div>
+      </button>
+
+      <button class="bento-tile surface" id="tile-net" type="button">
+        <div class="bento-top">
+          <div class="q-ico green">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
+          </div>
+          <span class="bento-badge" id="tile-net-badge">未连接</span>
+        </div>
+        <div class="bento-foot">
+          <div class="q-title">5G 卡与中继</div>
+          <div class="q-sub" id="tile-net-sub">SIM 卡槽与酒店 Wi-Fi</div>
+        </div>
+      </button>
+    </div>
+
+    <!-- Big Live Speed Card -->
+    <div class="speed-card surface">
+      <div class="spd-col">
+        <div class="spd-lbl"><span style="color:var(--accent);font-weight:800;">↓</span> 下载速率</div>
+        <div class="spd-val"><span id="down-num">--</span><span class="spd-unit" id="down-unit"></span></div>
+      </div>
+      <div class="spd-col">
+        <div class="spd-lbl"><span style="color:var(--green);font-weight:800;">↑</span> 上传速率</div>
+        <div class="spd-val"><span id="up-num">--</span><span class="spd-unit" id="up-unit"></span></div>
+      </div>
+      <button class="gauge-btn" id="btn-refresh" type="button" title="刷新实时状态">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+        <span>实时刷新</span>
+      </button>
+    </div>
+
+    <!-- Monthly Traffic + 7-Day Bar Chart -->
+    <div class="usage-card surface">
+      <div class="usage-left">
+        <div class="usage-title">本月已用</div>
+        <div class="usage-big"><span id="month-num">--</span><small id="month-unit"></small></div>
+        <div class="usage-sub">今日已用 <b id="today-txt">--</b></div>
+      </div>
+      <div class="bar-chart" id="bar-chart"></div>
+    </div>
+
+    <!-- Hardware Telemetry Card -->
+    <div class="card surface">
+      <div class="card-head">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+          机身硬件状态
+        </div>
+        <span class="chip" id="chip-kernel">OpenWrt</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-box well">
+          <div class="stat-k">核心 / 基带温度</div>
+          <div class="stat-v" id="st-temp">--</div>
+          <div class="stat-bar"><div class="stat-bar-fill" id="bar-temp" style="width:0%;background:var(--green)"></div></div>
+        </div>
+        <div class="stat-box well">
+          <div class="stat-k">可用内存</div>
+          <div class="stat-v" id="st-mem">--</div>
+          <div class="stat-bar"><div class="stat-bar-fill" id="bar-mem" style="width:0%"></div></div>
+        </div>
+        <div class="stat-box well">
+          <div class="stat-k">根目录空间（2 GiB 扩容）</div>
+          <div class="stat-v" id="st-disk">--</div>
+          <div class="stat-bar"><div class="stat-bar-fill" id="bar-disk" style="width:0%;background:var(--cyan)"></div></div>
+        </div>
+        <div class="stat-box well">
+          <div class="stat-k">持续运行 · WAN IP</div>
+          <div class="stat-v" id="st-uptime">--</div>
+          <div class="stat-k mono" id="st-wanip" style="margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">--</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Connected Clients -->
+    <div class="card surface" id="card-clients">
+      <div class="card-head">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          当前连接设备
+        </div>
+        <span class="chip" id="chip-client-cnt">0 台在线</span>
+      </div>
+      <div id="client-list"></div>
+    </div>
+  </section>
+
+  <!-- ===================== TAB 2: 分流与线路 ===================== -->
+  <section class="tab-panel" id="tab-proxy">
+    <!-- Mihomo Core Bar -->
+    <div class="card surface">
+      <div class="card-head">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          分流内核与模式
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="chip purple" id="oc-ver-chip">Mihomo 运行中</span>
+          <button class="switch on purple" id="sw-oc-main" type="button" aria-label="启停智能分流"></button>
+        </div>
+      </div>
+
+      <div class="seg-grid three" id="proxy-mode-grid">
+        <button class="seg-btn purple active" data-pmode="rule" type="button">规则模式</button>
+        <button class="seg-btn purple" data-pmode="global" type="button">全局模式</button>
+        <button class="seg-btn purple" data-pmode="direct" type="button">直连模式</button>
+      </div>
+
+      <button class="btn btn-purple btn-block" id="btn-open-import" type="button" style="margin-bottom:8px;">+ 添加规则源 / 导入配置</button>
+      <div class="btn-row">
+        <button class="btn" id="btn-oc-restart" type="button" style="flex:1;">重启内核</button>
+        <button class="btn" id="btn-open-metacube" type="button" style="flex:1;">MetaCubeXD</button>
+      </div>
+    </div>
+
+    <!-- Strategy Groups & Live Outbound Selector -->
+    <div class="card surface">
+      <div class="card-head">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          策略组与出口线路
+        </div>
+        <button class="btn btn-sm btn-primary" id="btn-test-group" type="button">一键全组测速</button>
+      </div>
+
+      <!-- Group Tabs -->
+      <div class="pill-scroll" id="proxy-group-pills"></div>
+
+      <!-- Latency Test Target Pills -->
+      <div class="pill-scroll" id="test-target-pills"></div>
+
+      <!-- Outbound Grid -->
+      <div class="node-grid" id="proxy-node-grid"></div>
+    </div>
+
+    <!-- Saved Rule Sources List -->
+    <div class="card surface">
+      <div class="card-head">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          已保存规则源
+        </div>
+        <button class="btn btn-sm btn-primary" id="btn-add-sub-2" type="button">添加 / 上传</button>
+      </div>
+      <div id="sub-list"></div>
+      <p class="muted" style="margin:10px 0 0;">若远程规则源受当前网络环境限制无法直连拉取，可先在手机或电脑保存 .yaml 配置文件，再切回 F50 热点点「添加 / 上传」本地推送生效。</p>
+    </div>
+  </section>
+
+  <!-- ===================== TAB 3: 网络与短信 ===================== -->
+  <section class="tab-panel" id="tab-network">
+    <!-- Sub-tab switch: Cellular+Repeater | SMS -->
+    <div class="sub-tabs" id="net-sub-tabs">
+      <button class="sub-tab active" data-netsub="wan" type="button">5G 卡与 Wi-Fi 中继</button>
+      <button class="sub-tab" data-netsub="sms" type="button">SIM 卡短信验证码</button>
+    </div>
+
+    <div id="net-panel-wan">
+      <!-- 3-Node Visual Network Topology -->
+      <div class="card surface topo-card">
+        <div class="topo-row">
+          <div class="topo-node">
+            <div class="topo-circle">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
+            </div>
+            <div class="topo-name" id="topo-wan-name">中国联通</div>
+            <div class="topo-meta" id="topo-wan-meta">5G SA · n78</div>
+          </div>
+          <div class="topo-link" id="topo-link-l"></div>
+          <div class="topo-node">
+            <div class="topo-mini-f50">
+              <div class="topo-mini-visor">
+                <div class="topo-mini-dots">
+                  <i id="topo-led-w" style="background:#f59e0b;"></i>
+                  <i id="topo-led-n" style="background:#a855f7;"></i>
+                </div>
+                <div class="topo-mini-5g"></div>
+              </div>
+              <div class="topo-mini-n">N</div>
+            </div>
+            <div class="topo-name">F50 Pro</div>
+            <div class="topo-meta">OpenWrt</div>
+          </div>
+          <div class="topo-link" id="topo-link-r"></div>
+          <div class="topo-node">
+            <div class="topo-circle">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </div>
+            <div class="topo-name">在线设备</div>
+            <div class="topo-meta" id="topo-cli-meta">3 台</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4-SIM Matrix -->
+      <div class="card surface" id="card-sim-matrix">
+        <div class="card-head">
+          <div class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 14h6M9 10h6M12 10v8"/></svg>
+            4 路 SIM 卡槽矩阵
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm" id="btn-probe-sims" type="button">探测卡槽</button>
+            <button class="btn btn-sm" id="btn-reset-modem" type="button">重置基带</button>
+          </div>
+        </div>
+        <div class="sim-grid" id="sim-grid"></div>
+        <p class="muted" style="margin:10px 0 0;">提示：左侧实体卡托正反两面均可放卡，单张实体 SIM 卡请放上卡位，点击「外置 SIM 1（卡 4）」设为默认主卡。</p>
+      </div>
+
+      <!-- 5G RF Details -->
+      <div class="card surface" id="card-rf-signal">
+        <div class="card-head">
+          <div class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg>
+            5G / 4G 射频与小区详情
+          </div>
+          <span class="chip green" id="rf-badge">5G SA · n78</span>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-box well">
+            <div class="stat-k">RSRP 参考信号接收功率</div>
+            <div class="stat-v" id="rf-rsrp">-68.2 dBm</div>
+            <div class="stat-bar"><div class="stat-bar-fill" id="bar-rsrp" style="width:82%;background:var(--green)"></div></div>
+          </div>
+          <div class="stat-box well">
+            <div class="stat-k">SINR 信噪比 / RSRQ</div>
+            <div class="stat-v" id="rf-sinr">21.4 dB / -10.5 dB</div>
+            <div class="stat-bar"><div class="stat-bar-fill" id="bar-sinr" style="width:76%;background:var(--cyan)"></div></div>
+          </div>
+          <div class="stat-box well">
+            <div class="stat-k">频段 · 带宽 · PCI</div>
+            <div class="stat-v" id="rf-band" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">n78 · 100MHz · PCI 312</div>
+          </div>
+          <div class="stat-box well">
+            <div class="stat-k">协商速率（非实测上限）</div>
+            <div class="stat-v" id="rf-qos">1000 / 100 Mbps</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wi-Fi Repeater -->
+      <div class="card surface" id="card-repeater">
+        <div class="card-head">
+          <div class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
+            酒店 / 公司 Wi-Fi 中继
+          </div>
+          <span class="chip" id="rep-status-chip">未连接上级</span>
+        </div>
+
+        <div id="rep-connected-box" class="list-row hidden" style="margin-bottom:12px;border-color:rgba(6,182,212,0.4);background:rgba(6,182,212,0.09);">
+          <div class="list-main">
+            <div class="list-title" id="rep-conn-ssid">已中继</div>
+            <div class="list-sub mono" id="rep-conn-ip"></div>
+          </div>
+          <button class="btn btn-sm btn-danger" id="btn-rep-disconnect" type="button">断开中继</button>
+        </div>
+
+        <label class="field-lbl">上网出口优先级（无感热切，不断手机连接）</label>
+        <div class="seg-grid" id="route-mode-grid">
+          <button class="seg-btn active" data-mode="cell_first" type="button">流量卡优先</button>
+          <button class="seg-btn" data-mode="wifi_first" type="button">Wi-Fi 中继优先</button>
+          <button class="seg-btn" data-mode="wifi_only" type="button">仅 Wi-Fi 中继</button>
+          <button class="seg-btn" data-mode="cell_only" type="button">纯 5G 流量</button>
+        </div>
+
+        <div class="btn-row" style="margin-bottom:10px;">
+          <button class="btn btn-primary btn-block" id="btn-scan-wifi" type="button">扫描周围 2.4G / 5G Wi-Fi</button>
+        </div>
+        <div id="wifi-scan-list"></div>
+        <p class="muted" style="margin:10px 0 0;">内置 25 秒防失联守护：离开酒店或密码输错时，约 25 秒自动拉回纯热点。</p>
+      </div>
+    </div>
+
+    <!-- SMS Sub-Panel -->
+    <div id="net-panel-sms" class="hidden">
+      <div class="card surface">
+        <div class="card-head">
+          <div class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            SIM 卡短信与验证码
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm" id="btn-sms-sync" type="button">同步短信</button>
+            <button class="btn btn-sm btn-primary" id="btn-sms-compose" type="button">发短信</button>
+          </div>
+        </div>
+        <div id="sms-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== TAB 4: 设置 ===================== -->
+  <section class="tab-panel" id="tab-device">
+    <div class="card surface">
+      <div class="card-head">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+          本机热点与扫码分享
+        </div>
+        <button class="btn btn-sm btn-primary" id="btn-show-qr-2" type="button">亮二维码</button>
+      </div>
+      <div class="field-group">
+        <label class="field-lbl" for="inp-ap-ssid">Wi-Fi 热点名称（SSID）</label>
+        <input class="input" id="inp-ap-ssid" type="text" placeholder="F50Pro-OpenWrt" />
+      </div>
+      <div class="field-group">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+          <label class="field-lbl" for="inp-ap-pass" style="margin-bottom:0;">Wi-Fi 密码（至少 8 位）</label>
+          <button class="btn btn-sm" id="btn-toggle-ap-pass" type="button" style="height:24px;padding:0 9px;font-size:11px;">显示</button>
+        </div>
+        <input class="input mono" id="inp-ap-pass" type="password" placeholder="输入新密码" />
+      </div>
+      <button class="btn btn-primary btn-block" id="btn-save-ap" type="button">保存热点配置（生效时手机会短断重连）</button>
+    </div>
+
+    <div class="card surface" id="card-led-lab">
+      <div class="card-head">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+          双灯试灯台 &amp; 机身按键速查
+        </div>
+      </div>
+      <label class="field-lbl">Wi-Fi 指示灯颜色</label>
+      <div class="swatch-row" id="swatches-wifi"></div>
+      <label class="field-lbl">信号指示灯颜色</label>
+      <div class="swatch-row" id="swatches-net"></div>
+      <label class="field-lbl">闪烁节奏</label>
+      <div class="swatch-row" id="swatches-eff"></div>
+      <button class="btn btn-block" id="btn-preview-led" type="button">在机身试亮 4 秒</button>
+      <div class="divider"></div>
+      <div class="muted">
+        <b>侧边小红键盲操速查：</b><br/>
+        • 短按 1 下：切 SIM 卡 &nbsp;|&nbsp; 连按 2 下：启停智能分流（紫/绿灯） &nbsp;|&nbsp; 连按 3 下：5G ⇄ 中继热切<br/>
+        • 长按 5 秒：OpenWrt ⇄ 原厂 Android 双系统互切<br/>
+        • <b style="color:var(--red);">顶部 Reset 小孔切勿乱戳</b>（顶 2 秒会清空配置），卡死拔线等 5 秒重插即可。
+      </div>
+    </div>
+
+    <div class="card surface" id="card-addons">
+      <div class="card-head">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          系统扩展模块
+        </div>
+        <button class="btn btn-sm" id="btn-load-addons" type="button">刷新列表</button>
+      </div>
+      <div id="addons-list"></div>
+    </div>
+
+    <div class="card surface">
+      <div class="card-head">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          偏好备份与系统控制
+        </div>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:10px;">
+        <button class="btn" id="btn-export-pref" type="button" style="flex:1;">导出偏好 JSON</button>
+        <button class="btn" id="btn-import-pref" type="button" style="flex:1;">导入偏好 JSON</button>
+        <input type="file" id="file-import-pref" accept="application/json,.json" class="hidden" />
+      </div>
+
+      <div class="btn-row" style="margin-bottom:10px;">
+        <button class="btn btn-block" id="btn-open-luci" type="button">打开原版 LuCI 后台</button>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-danger" id="btn-reboot" type="button" style="flex:1;">重启 OpenWrt</button>
+        <button class="btn btn-danger" id="btn-switch-android" type="button" style="flex:1;">切回原厂 Android</button>
+      </div>
+
+      <div class="divider"></div>
+      <div class="muted" style="text-align:center;">
+        添加到桌面：iPhone Safari「分享 → 添加到主屏幕」/ 安卓 Chrome「添加到主屏幕」，免侧载全屏使用。<br/>
+        第三方 OpenWrt 便携伴侣面板 · 与中兴通讯（ZTE）官方无关
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="tabbar-dock" aria-label="主导航">
+    <div class="tabbar">
+      <button class="tab-btn active" data-tab="overview" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>首页</span>
+      </button>
+      <button class="tab-btn" data-tab="proxy" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span>分流</span>
+      </button>
+      <button class="tab-btn" data-tab="network" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
+        <span>网络与卡</span>
+      </button>
+      <button class="tab-btn" data-tab="device" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>设置</span>
+      </button>
+    </div>
+  </nav>
+</div>
+
+<!-- ===================== MODALS ===================== -->
+
+<!-- 1. Connect / Login -->
+<div class="modal-overlay" id="modal-connect">
+  <div class="modal-sheet surface-strong">
+    <div class="modal-head">
+      <div class="modal-title">连接 F50 Pro（OpenWrt）</div>
+      <button class="btn btn-sm" data-close="modal-connect" type="button">关闭</button>
+    </div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-host">路由器地址（部署在机内时留空即同源直连）</label>
+      <input class="input mono" id="inp-host" type="text" placeholder="留空走当前同源，或填 192.168.77.1" />
+    </div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-user">用户名</label>
+      <input class="input mono" id="inp-user" type="text" value="root" />
+    </div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-pass">OpenWrt root 密码</label>
+      <input class="input mono" id="inp-pass" type="password" placeholder="查看刷机生成的 openwrt-credentials.json" />
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-2);margin-bottom:14px;cursor:pointer;">
+      <input type="checkbox" id="chk-remember" />
+      <span>仅在当前私人设备浏览器中记住密码（自动无感续期）</span>
+    </label>
+    <button class="btn btn-primary btn-block" id="btn-do-login" type="button">登录并直连路由器</button>
+    <div class="divider"></div>
+    <p class="muted" style="margin:0;">所有请求仅在局域网本机与路由器 /ubus 及 :9090 之间直连，绝不上传第三方服务器。</p>
+  </div>
+</div>
+
+<!-- 2. Import Rule Source / Local YAML Config -->
+<div class="modal-overlay" id="modal-import">
+  <div class="modal-sheet surface-strong">
+    <div class="modal-head">
+      <div class="modal-title">导入规则源与配置文件</div>
+      <button class="btn btn-sm" data-close="modal-import" type="button">关闭</button>
+    </div>
+    <div class="sub-tabs" id="import-sub-tabs">
+      <button class="sub-tab active" data-impsub="url" type="button">远程规则源</button>
+      <button class="sub-tab" data-impsub="yaml" type="button">本地 YAML / 链接</button>
+    </div>
+
+    <div id="imp-panel-url">
+      <div class="field-group">
+        <label class="field-lbl" for="inp-sub-name">配置名称</label>
+        <input class="input" id="inp-sub-name" type="text" placeholder="例如：主力分流规则" />
+      </div>
+      <div class="field-group">
+        <label class="field-lbl" for="inp-sub-url">规则源地址（支持 https://、sub://、clash:// 等标准格式）</label>
+        <textarea class="input mono" id="inp-sub-url" rows="3" placeholder="直接粘贴规则源链接，自动拆包并以 clash.meta 格式拉取更新"></textarea>
+      </div>
+      <button class="btn btn-purple btn-block" id="btn-save-sub-url" type="button">保存规则源并立即更新</button>
+    </div>
+
+    <div id="imp-panel-yaml" class="hidden">
+      <div class="field-group">
+        <label class="field-lbl" for="inp-yaml-name">配置名称（自动保存为 .yaml）</label>
+        <input class="input" id="inp-yaml-name" type="text" placeholder="例如：my-f50-config" />
+      </div>
+      <div class="btn-row" style="margin-bottom:10px;">
+        <button class="btn btn-block" id="btn-pick-yaml" type="button">从手机 / 电脑选择 .yaml / .yml / .txt 文件</button>
+        <input type="file" id="file-yaml" accept=".yaml,.yml,.txt,text/plain" class="hidden" />
+      </div>
+      <div class="field-group">
+        <label class="field-lbl" for="inp-yaml-text">粘贴完整 YAML，或标准出口协议链接（支持常见 URI 与 Base64 批量导入）</label>
+        <textarea class="input mono" id="inp-yaml-text" rows="6" placeholder="支持完整 Mihomo/Clash YAML，或每行一条标准配置链接（浏览器本地自动编译，不经过第三方服务器）"></textarea>
+      </div>
+      <button class="btn btn-purple btn-block" id="btn-upload-yaml" type="button">编译并推送到路由器生效</button>
+      <p class="muted" style="margin:8px 0 0;">全部解析与格式转换均在本地浏览器完成，绝不经过第三方转换服务；远程源无法直连时可先保存本地 YAML 秒推。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 3. Hotspot QR -->
+<div class="modal-overlay" id="modal-qr">
+  <div class="modal-sheet surface-strong" style="text-align:center;">
+    <div class="modal-head">
+      <div class="modal-title">扫码连接 Wi-Fi 热点</div>
+      <button class="btn btn-sm" data-close="modal-qr" type="button">关闭</button>
+    </div>
+    <div class="qr-frame"><img id="qr-img" alt="Wi-Fi QR" /></div>
+    <div style="font-size:16px;font-weight:700;" id="qr-ssid">F50Pro-OpenWrt</div>
+    <div class="muted mono" style="margin-top:4px;" id="qr-pass-hint">密码：••••••••</div>
+    <div class="btn-row" style="margin-top:14px;">
+      <button class="btn" id="btn-toggle-qr-pass" type="button" style="flex:1;">显示明文密码</button>
+      <button class="btn btn-primary" id="btn-copy-wifi-pass" type="button" style="flex:1;">复制 Wi-Fi 密码</button>
+    </div>
+    <p class="muted" style="margin:10px 0 0;">用任意手机自带相机扫码即可直接接入热点（纯离线本地生成，不含管理密码）。</p>
+  </div>
+</div>
+
+<!-- 4. Repeater Join -->
+<div class="modal-overlay" id="modal-rep-join">
+  <div class="modal-sheet surface-strong">
+    <div class="modal-head">
+      <div class="modal-title" id="rep-join-title">连接上级 Wi-Fi</div>
+      <button class="btn btn-sm" data-close="modal-rep-join" type="button">取消</button>
+    </div>
+    <div class="muted" id="rep-join-meta" style="margin-bottom:12px;"></div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-rep-key">Wi-Fi 密码（开放网络可留空）</label>
+      <input class="input mono" id="inp-rep-key" type="password" placeholder="输入上级 Wi-Fi 密码" />
+    </div>
+    <button class="btn btn-primary btn-block" id="btn-confirm-rep-join" type="button">保存并连接中继</button>
+  </div>
+</div>
+
+<!-- 5. SMS Composer -->
+<div class="modal-overlay" id="modal-sms">
+  <div class="modal-sheet surface-strong">
+    <div class="modal-head">
+      <div class="modal-title">发送 SIM 卡短信</div>
+      <button class="btn btn-sm" data-close="modal-sms" type="button">取消</button>
+    </div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-sms-num">接收号码（快捷查询：10010 / 10086 / 10001）</label>
+      <input class="input mono" id="inp-sms-num" type="tel" placeholder="例如 10010" />
+    </div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-sms-text">短信内容</label>
+      <textarea class="input" id="inp-sms-text" rows="3" placeholder="例如 CXLL 查询剩余流量"></textarea>
+    </div>
+    <button class="btn btn-primary btn-block" id="btn-confirm-sms" type="button">立即发送</button>
+  </div>
+</div>
+
+<!-- 6. Red Button Quick Remote -->
+<div class="modal-overlay" id="modal-red-btn">
+  <div class="modal-sheet surface-strong">
+    <div class="modal-head">
+      <div class="modal-title">机身实体红键 · 快捷遥控</div>
+      <button class="btn btn-sm" data-close="modal-red-btn" type="button">关闭</button>
+    </div>
+    <p class="muted" style="margin-top:0;">你刚点击了 1:1 真实机身侧面的红色实体按键，选择要执行的硬件动作：</p>
+    <div class="btn-row" style="flex-direction:column;">
+      <button class="btn btn-purple btn-block" id="act-red-proxy" type="button">启停智能分流内核（同连按 2 下 · 信号紫/绿灯）</button>
+      <button class="btn btn-block" id="act-red-sim" type="button">轮换至下一张可用 SIM 卡（同短按 1 下）</button>
+      <button class="btn btn-block" id="act-red-route" type="button">在「流量卡优先 ⇄ Wi-Fi 中继优先」间热切（同连按 3 下）</button>
+      <button class="btn btn-danger btn-block" id="act-red-dual" type="button">切换至原厂 Android 系统（同长按 5 秒）</button>
+    </div>
+  </div>
+</div>
+
+<!-- 7. Confirm Modal -->
+<div class="modal-overlay" id="modal-confirm">
+  <div class="modal-sheet surface-strong">
+    <div class="modal-head">
+      <div class="modal-title" id="confirm-title">确认操作</div>
+      <button class="btn btn-sm" data-close="modal-confirm" type="button">取消</button>
+    </div>
+    <p class="muted" id="confirm-desc" style="margin-top:0;font-size:13px;color:var(--text-1);"></p>
+    <div class="btn-row" style="margin-top:14px;">
+      <button class="btn" data-close="modal-confirm" type="button" style="flex:1;">再想想</button>
+      <button class="btn btn-danger" id="btn-confirm-yes" type="button" style="flex:1;">确认执行</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+ * 1. Pure-JS Self-Contained ISO/IEC 18004 QR Code Generator (Byte mode, ECC-M)
+ * ============================================================================ */
+(function (global) {
+  const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+  (() => {
+    let x = 1;
+    for (let i = 0; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+    for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+  })();
+  const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : GF_EXP[GF_LOG[a] + GF_LOG[b]];
+  function rsEncode(data, ecLen) {
+    let poly = [1];
+    for (let i = 0; i < ecLen; i++) {
+      const next = new Array(poly.length + 1).fill(0), factor = GF_EXP[i];
+      for (let j = 0; j < poly.length; j++) { next[j] ^= poly[j]; next[j + 1] ^= gfMul(poly[j], factor); }
+      poly = next;
+    }
+    const out = new Uint8Array(data.length + ecLen); out.set(data);
+    for (let i = 0; i < data.length; i++) {
+      const coef = out[i];
+      if (coef !== 0) for (let j = 1; j < poly.length; j++) out[i + j] ^= gfMul(poly[j], coef);
+    }
+    return out.slice(data.length);
+  }
+  const VER_M = [
+    null, [16,10,1,16,0,0,[]], [28,16,1,28,0,0,[6,18]], [44,26,1,44,0,0,[6,22]],
+    [64,18,2,32,0,0,[6,26]], [86,24,2,43,0,0,[6,30]], [108,16,4,27,0,0,[6,34]],
+    [124,18,4,31,0,0,[6,22,38]], [154,22,2,38,2,39,[6,24,42]], [182,22,3,36,2,37,[6,26,46]],
+    [216,26,4,43,1,44,[6,28,50]],
+  ];
+  const FORMAT_M = [0x5412, 0x5125, 0x5E7C, 0x5B4B, 0x45F9, 0x40CE, 0x4F97, 0x4AA0];
+  const VERSION_BITS = { 7: 0x07C94, 8: 0x085BC, 9: 0x09A99, 10: 0x0A4D3 };
+  function encodeQR(text) {
+    const bytes = new TextEncoder().encode(text || " ");
+    let ver = 1;
+    for (; ver <= 10; ver++) if (Math.ceil((4 + (ver <= 9 ? 8 : 16) + bytes.length * 8) / 8) <= VER_M[ver][0]) break;
+    if (ver > 10) throw new Error("QR payload exceeds 213 bytes");
+    const [totalData, ecPerBlk, b1, d1, b2, d2, aligns] = VER_M[ver];
+    const bits = [], pushBits = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    pushBits(0b0100, 4); pushBits(bytes.length, ver <= 9 ? 8 : 16);
+    for (const b of bytes) pushBits(b, 8);
+    const maxBits = totalData * 8;
+    for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
+    while (bits.length % 8 !== 0) bits.push(0);
+    const codewords = [];
+    for (let i = 0; i < bits.length; i += 8) { let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j]; codewords.push(v); }
+    for (let t = 0; codewords.length < totalData; t ^= 1) codewords.push(t === 0 ? 0xEC : 0x11);
+    const dataBlocks = [], ecBlocks = [];
+    let offset = 0;
+    for (let i = 0; i < b1; i++) { const blk = Uint8Array.from(codewords.slice(offset, offset + d1)); offset += d1; dataBlocks.push(blk); ecBlocks.push(rsEncode(blk, ecPerBlk)); }
+    for (let i = 0; i < b2; i++) { const blk = Uint8Array.from(codewords.slice(offset, offset + d2)); offset += d2; dataBlocks.push(blk); ecBlocks.push(rsEncode(blk, ecPerBlk)); }
+    const stream = [], maxLen = Math.max(d1, d2);
+    for (let i = 0; i < maxLen; i++) for (const blk of dataBlocks) if (i < blk.length) stream.push(blk[i]);
+    for (let i = 0; i < ecPerBlk; i++) for (const blk of ecBlocks) stream.push(blk[i]);
+    const size = ver * 4 + 17;
+    const base = Array.from({ length: size }, () => new Int8Array(size));
+    const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+    const setFunc = (r, c, dark) => { if (r >= 0 && c >= 0 && r < size && c < size) { base[r][c] = dark ? 2 : 1; isFunc[r][c] = 1; } };
+    const drawFinder = (r0, c0) => {
+      for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) {
+        const r = r0 + dr, c = c0 + dc;
+        if (r < 0 || c < 0 || r >= size || c >= size) continue;
+        const inO = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        setFunc(r, c, inO && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)));
+      }
+    };
+    drawFinder(0, 0); drawFinder(0, size - 7); drawFinder(size - 7, 0);
+    for (const r0 of aligns) for (const c0 of aligns) if (!isFunc[r0][c0]) {
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setFunc(r0 + dr, c0 + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+    }
+    for (let i = 8; i < size - 8; i++) { if (!isFunc[6][i]) setFunc(6, i, i % 2 === 0); if (!isFunc[i][6]) setFunc(i, 6, i % 2 === 0); }
+    setFunc(size - 8, 8, true);
+    for (let i = 0; i < 9; i++) { if (!isFunc[8][i]) setFunc(8, i, false); if (!isFunc[i][8]) setFunc(i, 8, false); }
+    for (let i = 0; i < 8; i++) { if (!isFunc[8][size - 1 - i]) setFunc(8, size - 1 - i, false); if (!isFunc[size - 1 - i][8]) setFunc(size - 1 - i, 8, false); }
+    if (ver >= 7) {
+      const vb = VERSION_BITS[ver];
+      for (let i = 0; i < 18; i++) { const d = ((vb >>> i) & 1) === 1, a = Math.floor(i / 3), b = size - 11 + (i % 3); setFunc(a, b, d); setFunc(b, a, d); }
+    }
+    const dataBits = [];
+    for (const cw of stream) for (let i = 7; i >= 0; i--) dataBits.push((cw >>> i) & 1);
+    let bitIdx = 0, upward = true;
+    for (let col = size - 1; col >= 1; col -= 2) {
+      if (col === 6) col = 5;
+      for (let step = 0; step < size; step++) {
+        const r = upward ? (size - 1 - step) : step;
+        for (let dx = 0; dx < 2; dx++) { const c = col - dx; if (!isFunc[r][c]) base[r][c] = (bitIdx < dataBits.length ? dataBits[bitIdx++] : 0) ? 2 : 1; }
+      }
+      upward = !upward;
+    }
+    const maskFns = [
+      (r, c) => (r + c) % 2 === 0, (r, c) => r % 2 === 0, (r, c) => c % 3 === 0, (r, c) => (r + c) % 3 === 0,
+      (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0, (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+      (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0, (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
+    ];
+    function applyFormat(g, m) {
+      const fmt = FORMAT_M[m];
+      for (let i = 0; i <= 5; i++) g[8][i] = (fmt >>> (14 - i)) & 1;
+      g[8][7] = (fmt >>> 8) & 1; g[8][8] = (fmt >>> 7) & 1; g[7][8] = (fmt >>> 6) & 1;
+      for (let i = 9; i < 15; i++) g[14 - i][8] = (fmt >>> (14 - i)) & 1;
+      for (let i = 0; i < 7; i++) g[size - 1 - i][8] = (fmt >>> (14 - i)) & 1;
+      for (let i = 7; i < 15; i++) g[8][size - 15 + i] = (fmt >>> (14 - i)) & 1;
+    }
+    function score(g) {
+      let p = 0;
+      for (let r = 0; r < size; r++) { let run = 1; for (let c = 1; c < size; c++) { if (g[r][c] === g[r][c - 1]) run++; else { if (run >= 5) p += 3 + (run - 5); run = 1; } } if (run >= 5) p += 3 + (run - 5); }
+      for (let c = 0; c < size; c++) { let run = 1; for (let r = 1; r < size; r++) { if (g[r][c] === g[r - 1][c]) run++; else { if (run >= 5) p += 3 + (run - 5); run = 1; } } if (run >= 5) p += 3 + (run - 5); }
+      for (let r = 0; r < size - 1; r++) for (let c = 0; c < size - 1; c++) { const v = g[r][c]; if (v === g[r][c + 1] && v === g[r + 1][c] && v === g[r + 1][c + 1]) p += 3; }
+      return p;
+    }
+    let best = null, bestP = Infinity;
+    for (let m = 0; m < 8; m++) {
+      const g = Array.from({ length: size }, (_, r) => {
+        const row = new Uint8Array(size);
+        for (let c = 0; c < size; c++) { let d = base[r][c] === 2 ? 1 : 0; if (!isFunc[r][c] && maskFns[m](r, c)) d ^= 1; row[c] = d; }
+        return row;
+      });
+      applyFormat(g, m);
+      const sc = score(g);
+      if (sc < bestP) { bestP = sc; best = g; }
+    }
+    return best;
+  }
+  global.makeQRDataURL = function (text, scale = 7, quiet = 4) {
+    const grid = encodeQR(text), n = grid.length, dim = (n + quiet * 2) * scale;
+    const canvas = document.createElement("canvas");
+    canvas.width = dim; canvas.height = dim;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, dim, dim);
+    ctx.fillStyle = "#0f172a";
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (grid[r][c]) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+    return canvas.toDataURL("image/png");
+  };
+})(window);
+
+/* ============================================================================
+ * 2. F50 Pro OpenWrt ubus + Mihomo REST + OpenClash LuCI Controller
+ * ============================================================================ */
+const $ = (id) => document.getElementById(id);
+
+const LED_HEX = {
+  yellow: "#f59e0b", purple: "#a855f7", white: "#f8fafc", green: "#10b981",
+  cyan: "#06b6d4", blue: "#3b82f6", red: "#ef4444", off: "#334155",
+};
+const LED_NAME = { yellow: "黄灯", purple: "紫灯", white: "白灯", green: "绿灯", cyan: "青灯", blue: "蓝灯", red: "红灯", off: "熄灭" };
+const EFFECT_NAME = { solid: "常亮", slow: "慢闪", fast: "快闪", double: "双闪" };
+const ROUTE_LABEL = { cell_first: "流量卡优先", wifi_first: "Wi-Fi 中继优先", wifi_only: "仅 Wi-Fi 中继", cell_only: "纯 5G 流量" };
+const PMODE_LABEL = { rule: "规则模式", global: "全局模式", direct: "直连模式" };
+const TEST_TARGETS = [
+  { id: "gstatic", label: "通用连通", url: "http://www.gstatic.com/generate_204" },
+  { id: "github",  label: "GitHub",  url: "https://github.com" },
+  { id: "ai",      label: "AI 服务",  url: "https://chatgpt.com" },
+  { id: "media",   label: "国际影音", url: "https://www.youtube.com/generate_204" },
+  { id: "social",  label: "国际社媒", url: "https://x.com" },
+  { id: "stream",  label: "流媒体",   url: "https://www.netflix.com" },
+];
+const STORE_KEY = "f50pro_web_prefs_v4";
+
+function esc(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function wifiEscape(s) { return String(s ?? "").replace(/([\\;,:"])/g, "\\$1"); }
+function operatorFromPLMN(plmn) {
+  const m = {
+    "46001":"中国联通","46006":"中国联通","46009":"中国联通",
+    "46000":"中国移动","46002":"中国移动","46004":"中国移动","46007":"中国移动","46008":"中国移动",
+    "46003":"中国电信","46005":"中国电信","46011":"中国电信","46015":"中国广电",
+  };
+  return m[plmn] || (plmn ? String(plmn) : "未识别");
+}
+function splitSpeed(bps) {
+  const v = Number(bps) || 0;
+  if (v < 1024) return [String(Math.round(v)), "B/s"];
+  if (v < 1048576) return [(v / 1024).toFixed(1), "KB/s"];
+  return [(v / 1048576).toFixed(2), "MB/s"];
+}
+function formatBytes(b) {
+  const v = Number(b) || 0;
+  if (v < 1048576) return `${(v / 1024).toFixed(0)} KB`;
+  if (v < 1073741824) return `${(v / 1048576).toFixed(1)} MB`;
+  return `${(v / 1073741824).toFixed(2)} GB`;
+}
+function splitBytes(b) {
+  const v = Number(b) || 0;
+  if (v < 1073741824) return [(v / 1048576).toFixed(1), "MB"];
+  return [(v / 1073741824).toFixed(2), "GB"];
+}
+function formatUptime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}天 ${h}小时`;
+  if (h > 0) return `${h}小时 ${m}分`;
+  return `${m}分钟`;
+}
+function normalizeColor(c) { const k = String(c || "").toLowerCase(); return k === "magenta" ? "purple" : (LED_HEX[k] ? k : "off"); }
+function normalizeEffect(e) { const k = String(e || "").toLowerCase(); return EFFECT_NAME[k] ? k : "solid"; }
+function ledLitAtTick(eff, tick) {
+  if (eff === "slow") return ((tick >> 2) & 1) === 0;
+  if (eff === "fast") return (tick & 1) === 0;
+  if (eff === "double") { const p = tick % 10; return p === 0 || p === 2; }
+  return true;
+}
+function extractOTP(text) {
+  const s = String(text || "");
+  if (!/(验证码|校验码|动态码|动态密码|code|otp|verification)/i.test(s)) return null;
+  const m = s.match(/(?<!\d)(\d{4,8})(?!\d)/);
+  return m ? m[1] : null;
+}
+function sanitizeYamlFilename(raw) {
+  const base = String(raw || "").trim().replace(/\.(yaml|yml)$/i, "").replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+  return `${(base || "imported-web").slice(0, 36)}.yaml`;
+}
+
+function makeEmptySnapshot() {
+  return {
+    profile: "f50Pro",
+    caps: { keys: true, dash: true, repeater: true, dualBoot: true, addons: true, openclash: true },
+    model: "ZTE F50 Pro",
+    openwrtRelease: "OpenWrt",
+    kernel: "OpenWrt",
+    uptimeSeconds: 0,
+    socTempC: null,
+    modemTempC: null,
+    memTotalMB: 0,
+    memAvailMB: 0,
+    storageTotalMB: 0,
+    storageUsedMB: 0,
+    cellularOnline: false,
+    wanIPv4: "",
+    wanIPv6: "",
+    operatorName: "未连接",
+    networkType: "",
+    band: "--",
+    bandwidthMHz: 0,
+    pci: 0,
+    rsrp: null,
+    rsrq: null,
+    sinr: null,
+    qosDownMbps: 0,
+    qosUpMbps: 0,
+    downBps: 0,
+    upBps: 0,
+    todayUsedBytes: 0,
+    monthUsedBytes: 0,
+    weeklyGB: [0, 0, 0, 0, 0, 0, 0],
+    apSSID: "",
+    apPassword: "",
+    apBand: "5GHz",
+    apChannel: "",
+    apClients: [],
+    wifiLED: "off",
+    wifiLEDEffect: "solid",
+    netLED: "off",
+    netLEDEffect: "solid",
+    openClashRunning: false,
+    proxyMode: "rule",
+    mihomoPort: 9090,
+    mihomoSecret: "",
+    mihomoVersion: "",
+    subscriptions: [],
+    activeCard: 4,
+    simCards: [
+      { cardId: 0, channel: "A", label: "内置 SIM 1", isExternal: false, isValid: false, isActive: false, operatorName: "待同步" },
+      { cardId: 1, channel: "B", label: "内置 SIM 2", isExternal: false, isValid: false, isActive: false, operatorName: "待同步" },
+      { cardId: 3, channel: "A", label: "外置 SIM 2", isExternal: true,  isValid: false, isActive: false, operatorName: "待同步" },
+      { cardId: 4, channel: "B", label: "外置 SIM 1", isExternal: true,  isValid: false, isActive: false, operatorName: "待同步" },
+    ],
+    routeMode: "cell_first",
+    repeaterConnected: false,
+    repeaterSSID: "",
+    repeaterIP: "",
+  };
+}
+
+const app = {
+  mode: "connecting",
+  host: "",
+  username: "root",
+  password: "",
+  rememberPass: false,
+  sid: null,
+  luciAuthed: false,
+  rpcId: 1,
+  failStreak: 0,
+  lastRx: null,
+  lastTx: null,
+  lastRateTs: null,
+  snap: makeEmptySnapshot(),
+  proxyGroups: [],
+  proxyNodes: {},
+  selectedGroup: "",
+  testTargetId: "gstatic",
+  isTestingGroup: false,
+  isTogglingProxy: false,
+  sms: [],
+  scannedWiFi: [],
+  addons: [],
+  activeTab: "overview",
+  netSubTab: "wan",
+  theme: "auto",
+  ledPickWifi: "cyan",
+  ledPickNet: "purple",
+  ledPickEff: "solid",
+  ledPreviewOverride: null,
+  qrRevealPass: false,
+  pendingJoinWifi: null,
+  confirmAction: null,
+  blinkTick: 0,
+  waveRunning: false,
+  waveFocusX: 0.5,
+  waveFocusY: 0,
+};
+
+function loadPrefs() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return;
+    const p = JSON.parse(raw);
+    if (typeof p.host === "string") app.host = p.host;
+    if (typeof p.username === "string" && p.username) app.username = p.username;
+    if (typeof p.sid === "string" && p.sid) app.sid = p.sid;
+    if (p.rememberPass && typeof p.password === "string") { app.rememberPass = true; app.password = p.password; }
+    if (["light","dark","auto"].includes(p.theme)) app.theme = p.theme;
+  } catch (_) {}
+}
+
+function savePrefs() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      host: app.host, username: app.username, sid: app.sid,
+      rememberPass: app.rememberPass, password: app.rememberPass ? app.password : "",
+      theme: app.theme,
+    }));
+  } catch (_) {}
+}
+
+function applyTheme() {
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const resolved = app.theme === "auto" ? (prefersDark ? "dark" : "light") : app.theme;
+  document.documentElement.setAttribute("data-theme", resolved);
+  const meta = $("meta-theme-color");
+  if (meta) meta.setAttribute("content", resolved === "dark" ? "#0d1830" : "#eaf2ff");
+  $("theme-icon").innerHTML = resolved === "dark"
+    ? '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>'
+    : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  drawWaveFrame(0);
+}
+
+/* ---------- Blue Dotted Particle Wave ---------- */
+function drawWaveFrame(ts = 0) {
+  const c = $("wave-canvas");
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  const W = 420, H = 242, dpr = Math.min(window.devicePixelRatio || 2, 3);
+  if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const isOnline = app.mode === "live" && (app.snap.cellularOnline || app.snap.repeaterConnected);
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  const t = ts * 0.00058;
+  const sin = Math.sin, cos = Math.cos, pi = Math.PI;
+
+  for (let j = 0; j < 34; j++) {
+    const z = j / 33;
+    const alpha = (isDark ? 0.14 : 0.15) + (isDark ? 0.56 : 0.62) * (1 - z);
+    ctx.fillStyle = isOnline
+      ? (z < 0.48 ? "#1765ff" : (z < 0.76 ? "#3884ff" : (isDark ? "#60a5fa" : "#95bbfc")))
+      : "#94a3b8";
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    for (let i = -4; i <= 118; i++) {
+      const u = i / 114;
+      const x = u * W + (z - 0.5) * (u - 0.5) * 56 + 2.5 * cos(z * 4 + t * 0.3);
+      const center = sin(pi * u);
+      const base = 104 + 34 * center + 14 * cos(6 * u - 0.1 + t * 0.45);
+      const y = base + sin(8 * u - 4 * z + t * 0.48) * 19 + sin(8 * u + 5 * z - t * 0.42) * 14 + 2.5 * z + 78 * Math.pow(z, 1.8) - 10 * app.waveFocusY * Math.exp(-65 * Math.pow(app.waveFocusX - u, 2));
+      const r = (0.72 + 0.38 * z + 0.16 * cos(t + u * 9 + z * 2)) * (1 - 0.2 * center);
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, pi * 2);
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function startWaveLoop() {
+  drawWaveFrame(0);
+  if (app.waveRunning) return;
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) return;
+  app.waveRunning = true;
+  let last = 0;
+  function loop(ts) {
+    if (app.activeTab === "overview" && !document.hidden) {
+      if (!last || ts - last >= 48) { last = ts; drawWaveFrame(ts); }
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+let toastTimer = null;
+function showToast(msg, kind = "") {
+  const el = $("toast"); el.textContent = msg; el.className = `toast show ${kind}`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.className = "toast"; }, 2600);
+}
+function openModal(id) { $(id).classList.add("open"); }
+function closeModal(id) { $(id).classList.remove("open"); }
+
+/* ---------- Transport Helpers (ubus + LuCI Same-Origin + Mihomo :9090) ---------- */
+function cleanHost() { return (app.host || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, ""); }
+function ubusEndpoint() { const h = cleanHost(); return h ? `http://${h}/ubus` : "/ubus"; }
+function luciOrigin() { const h = cleanHost(); return h ? `http://${h}` : ""; }
+function mihomoOrigin() {
+  const h = cleanHost() || (location.hostname && location.hostname !== "t3-page.localhost" ? location.hostname : "192.168.77.1");
+  return `http://${h}:${app.snap.mihomoPort || 9090}`;
+}
+
+async function postUbus(payload, timeoutMs = 3500) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const resp = await fetch(ubusEndpoint(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctrl.signal });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  } finally { clearTimeout(t); }
+}
+
+async function ubusLogin(timeoutMs = 4500) {
+  const data = await postUbus({ jsonrpc: "2.0", id: app.rpcId++, method: "call", params: ["00000000000000000000000000000000", "session", "login", { username: app.username || "root", password: app.password || "" }] }, timeoutMs);
+  const res = data && data.result;
+  if (!Array.isArray(res) || res[0] !== 0 || !res[1] || !res[1].ubus_rpc_session) { const err = new Error("密码错误或登录已过期"); err.code = "AUTH"; throw err; }
+  app.sid = res[1].ubus_rpc_session;
+  app.luciAuthed = false;
+  savePrefs();
+  return app.sid;
+}
+
+async function ubusCall(object, method, params = {}, opts = {}) {
+  const { retryAuth = true, timeoutMs = 3500 } = opts;
+  if (!app.sid) {
+    if (app.password) await ubusLogin(timeoutMs);
+    else { const e = new Error("需要登录路由器"); e.code = "AUTH"; throw e; }
+  }
+  const data = await postUbus({ jsonrpc: "2.0", id: app.rpcId++, method: "call", params: [app.sid, object, method, params] }, timeoutMs);
+  if (data && data.error) {
+    const code = data.error.code, msg = String(data.error.message || "ubus error");
+    if ((code === -32002 || msg.toLowerCase().includes("access denied")) && retryAuth) {
+      app.sid = null;
+      if (app.password) return ubusCall(object, method, params, { retryAuth: false, timeoutMs });
+      const e = new Error("登录会话已过期，请重新输入 root 密码"); e.code = "AUTH"; throw e;
+    }
+    throw new Error(`${object}.${method}: ${msg}`);
+  }
+  const res = data && data.result;
+  if (!Array.isArray(res)) throw new Error("路由器返回格式异常");
+  if (res[0] === 6 && retryAuth) {
+    app.sid = null;
+    if (app.password) return ubusCall(object, method, params, { retryAuth: false, timeoutMs });
+    const e = new Error("会话权限不足，请重新登录"); e.code = "AUTH"; throw e;
+  }
+  if (res[0] !== 0) throw new Error(`${object}.${method} 返回码 ${res[0]}`);
+  return (res.length >= 2 && res[1] && typeof res[1] === "object") ? res[1] : {};
+}
+
+async function ensureLuCISession() {
+  if (app.luciAuthed) return;
+  const body = new URLSearchParams({ luci_username: app.username || "root", luci_password: app.password || "" });
+  const resp = await fetch(`${luciOrigin()}/cgi-bin/luci/`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  if (resp.status === 403) throw new Error("LuCI 登录认证失败，请检查 root 密码");
+  app.luciAuthed = true;
+}
+
+async function mihomoFetch(path, method = "GET", body = null, timeoutMs = 6000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  const headers = {};
+  if (app.snap.mihomoSecret) headers["Authorization"] = `Bearer ${app.snap.mihomoSecret}`;
+  if (body != null) headers["Content-Type"] = "application/json";
+  try {
+    const resp = await fetch(`${mihomoOrigin()}${path}`, {
+      method,
+      headers,
+      body: body != null ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal,
+    });
+    if (!resp.ok) throw new Error(`Mihomo HTTP ${resp.status}`);
+    const txt = await resp.text();
+    return txt ? JSON.parse(txt) : {};
+  } finally { clearTimeout(t); }
+}
+
+async function refreshMihomoProxies() {
+  if (app.mode !== "live") { renderProxyUI(); return; }
+  try {
+    const [verRes, cfgRes, proxRes] = await Promise.allSettled([
+      mihomoFetch("/version", "GET", null, 3000),
+      mihomoFetch("/configs", "GET", null, 3000),
+      mihomoFetch("/proxies", "GET", null, 5000),
+    ]);
+    if (verRes.status === "fulfilled" && verRes.value.version) app.snap.mihomoVersion = verRes.value.version;
+    if (cfgRes.status === "fulfilled" && cfgRes.value.mode) {
+      const m = String(cfgRes.value.mode).toLowerCase();
+      if (PMODE_LABEL[m]) app.snap.proxyMode = m;
+    }
+    if (proxRes.status === "fulfilled" && proxRes.value && proxRes.value.proxies) {
+      const map = proxRes.value.proxies;
+      const groups = [], nodes = {};
+      for (const [name, item] of Object.entries(map)) {
+        if (!item || typeof item !== "object") continue;
+        const type = item.type || "";
+        const hist = Array.isArray(item.history) ? item.history : [];
+        const delayMs = hist.length ? Number(hist[hist.length - 1].delay) : null;
+        nodes[name] = { name, type, delayMs: (delayMs && delayMs > 0) ? delayMs : null };
+        if (Array.isArray(item.all) && item.all.length && ["Selector", "URLTest", "Fallback", "LoadBalance"].includes(type) && name !== "GLOBAL") {
+          groups.push({ name, type, now: item.now || item.all[0], all: item.all });
+        }
+      }
+      groups.sort((a, b) => (a.type === "Selector" ? -1 : 1) - (b.type === "Selector" ? -1 : 1) || a.name.localeCompare(b.name));
+      app.proxyGroups = groups;
+      app.proxyNodes = nodes;
+      if (!groups.find((g) => g.name === app.selectedGroup) && groups.length) app.selectedGroup = groups[0].name;
+      app.snap.openClashRunning = true;
+    }
+    renderAll();
+  } catch (e) {
+    renderProxyUI();
+  }
+}
+
+async function fetchLiveSnapshot(fast = false) {
+  const timeoutMs = fast ? 2600 : 4500;
+  const calls = await Promise.allSettled([
+    ubusCall("f50pro-keys", "get_config", {}, { timeoutMs }),
+    ubusCall("mu300dash", "status", { slot: "1" }, { timeoutMs }),
+    ubusCall("mu300dash", "cells", { slot: "1" }, { timeoutMs }),
+    ubusCall("mu300dash", "rates", {}, { timeoutMs }),
+    ubusCall("f50pro-repeater", "status", {}, { timeoutMs }),
+    ubusCall("uci", "get", { config: "openclash" }, { timeoutMs }),
+    ubusCall("uci", "get", { config: "wireless" }, { timeoutMs }),
+    ubusCall("system", "board", {}, { timeoutMs }),
+    ubusCall("system", "info", {}, { timeoutMs }),
+  ]);
+  const val = (i) => calls[i].status === "fulfilled" ? calls[i].value : null;
+  const [keys, dash, sig, rate, rep, oc, wifiUci, board, sysInfo] = [0,1,2,3,4,5,6,7,8].map(val);
+  if (!keys && !dash && !rep && !oc && !board && !sysInfo) throw calls.find((c) => c.status === "rejected")?.reason || new Error("无法连接路由器");
+
+  const snap = JSON.parse(JSON.stringify(app.snap));
+  const hasKeys = !!keys, hasDash = !!dash, hasRep = !!rep, hasOC = !!oc;
+  snap.caps = { keys: hasKeys, dash: hasDash, repeater: hasRep, dualBoot: hasKeys, addons: hasKeys, openclash: hasOC || hasKeys };
+  snap.profile = (hasKeys || hasRep) ? "f50Pro" : (hasDash ? "zteMu300" : "genericOpenWrt");
+
+  if (board) {
+    if (board.model) snap.model = snap.profile === "f50Pro" ? "ZTE F50 Pro" : board.model;
+    if (board.release && board.release.version) snap.openwrtRelease = `${board.release.distribution || "OpenWrt"} ${board.release.version}`;
+    if (!hasDash && board.kernel) snap.kernel = `OpenWrt · ${String(board.kernel).split("-")[0]}`;
+  }
+  if (!hasDash && sysInfo) {
+    if (sysInfo.uptime != null) snap.uptimeSeconds = Number(sysInfo.uptime) || 0;
+    if (sysInfo.memory && sysInfo.memory.total) {
+      snap.memTotalMB = Math.round(Number(sysInfo.memory.total) / 1048576);
+      snap.memAvailMB = Math.round(Number(sysInfo.memory.available || sysInfo.memory.free || 0) / 1048576);
+    }
+  }
+  if (dash && dash.info) {
+    const info = dash.info;
+    if (info.uptime != null) snap.uptimeSeconds = Number(info.uptime) || 0;
+    if (info.kernel) snap.kernel = `OpenWrt · ${String(info.kernel).split("-")[0]}`;
+    if (info.temps) { if (info.temps.soc != null) snap.socTempC = Number(info.temps.soc); if (info.temps.modem != null) snap.modemTempC = Number(info.temps.modem); }
+    if (info.mem) { snap.memTotalMB = Math.round((Number(info.mem.total_kb) || 0) / 1024); snap.memAvailMB = Math.round((Number(info.mem.avail_kb) || 0) / 1024); }
+    if (info.storage) { snap.storageTotalMB = Math.max(1, Math.round((Number(info.storage.total_kb) || 0) / 1024)); snap.storageUsedMB = Math.round((Number(info.storage.used_kb) || 0) / 1024); }
+    if (info.wan) {
+      const up = info.wan.up === 1 || info.wan.up === true || info.wan.up === "1";
+      const ip4 = info.wan.ip4 || "";
+      const mobileUp = info.net && info.net.mobile && (info.net.mobile.up === 1 || info.net.mobile.up === true);
+      snap.cellularOnline = !!(up || mobileUp || ip4);
+      snap.wanIPv4 = ip4; snap.wanIPv6 = info.wan.ip6 || "";
+    }
+    if (info.wifi) {
+      if (info.wifi.ssid) snap.apSSID = info.wifi.ssid;
+      if (info.wifi.channel) snap.apChannel = String(info.wifi.channel);
+      if (info.wifi.band) snap.apBand = String(info.wifi.band).toLowerCase() === "5g" ? "5GHz" : "2.4GHz";
+    }
+    if (info.lan && Array.isArray(info.lan.list)) snap.apClients = info.lan.list.map((c) => ({ host: c.host || "未知设备", ip: c.ip || "", mac: c.mac || "" }));
+    if (info.traffic) {
+      snap.todayUsedBytes = Number(info.traffic.today_used) || 0;
+      snap.monthUsedBytes = Number(info.traffic.month_used) || 0;
+      if (Array.isArray(snap.weeklyGB)) snap.weeklyGB[6] = Math.max(0.1, Number((snap.todayUsedBytes / 1073741824).toFixed(2)));
+    }
+  }
+  const primaryCell = (sig && sig.cell) || (dash && dash.cell);
+  const liveSigWrap = dash && dash.sig;
+  if (primaryCell) {
+    if (primaryCell.operator) {
+      snap.operatorName = primaryCell.operator.name || operatorFromPLMN(primaryCell.operator.plmn);
+      const act = Number(primaryCell.operator.act) || 0;
+      snap.networkType = act >= 11 ? "5G SA" : (act >= 7 ? "4G LTE" : "蜂窝网络");
+    }
+    const reg = primaryCell.reg5g || primaryCell.reg;
+    if (reg && (Number(reg.stat) === 1 || Number(reg.stat) === 5)) snap.cellularOnline = true;
+    const s = (liveSigWrap && liveSigWrap.sig) || primaryCell.sig;
+    if (s) {
+      const src = String((liveSigWrap && liveSigWrap.sig_src) || primaryCell.sig_src || "nr").toLowerCase();
+      if (Number(s.band) > 0) snap.band = (src === "nr" ? "n" : "B") + Number(s.band);
+      if (s.bw_mhz != null) snap.bandwidthMHz = Number(s.bw_mhz);
+      if (s.pci != null) snap.pci = Number(s.pci);
+      if (s.rsrp != null) snap.rsrp = Number(s.rsrp);
+      if (s.rsrq != null) snap.rsrq = Number(s.rsrq);
+      if (s.sinr != null) snap.sinr = Number(s.sinr);
+    }
+    if (primaryCell.qos) { snap.qosDownMbps = Number(primaryCell.qos.dl) || 1000; snap.qosUpMbps = Number(primaryCell.qos.ul) || 100; }
+  }
+  if (rate) {
+    const rx = Number(rate.rx) || 0, tx = Number(rate.tx) || 0, ts = Number(rate.ts) || (Date.now() / 1000);
+    if (app.lastRx != null && app.lastRateTs != null && ts > app.lastRateTs) {
+      const dt = ts - app.lastRateTs;
+      snap.downBps = Math.max(0, (rx - app.lastRx) / dt);
+      snap.upBps = Math.max(0, (tx - app.lastTx) / dt);
+    }
+    app.lastRx = rx; app.lastTx = tx; app.lastRateTs = ts;
+  }
+  if (keys) {
+    if (keys.led_live) {
+      snap.wifiLED = normalizeColor(keys.led_live.wifi_color);
+      snap.wifiLEDEffect = normalizeEffect(keys.led_live.wifi_effect);
+      snap.netLED = normalizeColor(keys.led_live.net_color);
+      snap.netLEDEffect = normalizeEffect(keys.led_live.net_effect);
+    }
+    if (keys.live) {
+      if (typeof keys.live.openclash_running === "boolean") snap.openClashRunning = keys.live.openclash_running;
+      else if (typeof keys.live.openclash_enabled === "boolean") snap.openClashRunning = keys.live.openclash_enabled;
+      if (keys.live.active_card != null) snap.activeCard = Number(keys.live.active_card);
+      const details = (keys.live.sim_cache && keys.live.sim_cache.details) || {};
+      snap.simCards = [
+        [0, "A", "内置 SIM 1", false], [1, "B", "内置 SIM 2", false],
+        [3, "A", "外置 SIM 2", true],  [4, "B", "外置 SIM 1", true],
+      ].map(([cid, ch, label, isExt]) => {
+        const d = details[String(cid)] || {};
+        const valid = typeof d.valid === "boolean" ? d.valid : (cid === snap.activeCard && snap.cellularOnline);
+        const opText = d.operator ? operatorFromPLMN(d.operator) : (d.status === "no_sim" ? "未插卡" : (!isExt ? "内置待激活" : (valid ? "已就绪" : "无有效卡")));
+        return { cardId: cid, channel: ch, label, isExternal: isExt, isValid: valid, isActive: cid === snap.activeCard, operatorName: opText };
+      });
+    }
+  }
+  if (oc && oc.values) {
+    const cfg = oc.values.config || {};
+    if (cfg.cn_port) snap.mihomoPort = Number(cfg.cn_port) || 9090;
+    if (cfg.dashboard_password != null) snap.mihomoSecret = String(cfg.dashboard_password);
+    if (cfg.proxy_mode && PMODE_LABEL[String(cfg.proxy_mode).toLowerCase()]) snap.proxyMode = String(cfg.proxy_mode).toLowerCase();
+    if (!hasKeys && cfg.enable != null) snap.openClashRunning = String(cfg.enable) === "1";
+    const subs = [];
+    for (const [secKey, rawVal] of Object.entries(oc.values)) {
+      if (rawVal && rawVal[".type"] === "config_subscribe") {
+        subs.push({ sectionId: secKey, name: rawVal.name || "未命名规则源", address: rawVal.address || "", enabled: String(rawVal.enabled ?? "1") !== "0" });
+      }
+    }
+    snap.subscriptions = subs.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  if (!hasKeys) {
+    snap.wifiLED = (hasDash && snap.cellularOnline) ? "yellow" : "cyan";
+    snap.netLED = snap.openClashRunning ? "purple" : "green";
+    snap.wifiLEDEffect = "solid"; snap.netLEDEffect = "solid";
+  }
+  if (rep) {
+    if (rep.route_mode && ROUTE_LABEL[rep.route_mode]) snap.routeMode = rep.route_mode;
+    if (rep.sta) { snap.repeaterConnected = !!rep.sta.connected; snap.repeaterSSID = rep.sta.ssid || ""; snap.repeaterIP = rep.sta.ip || ""; }
+    if (rep.ap && rep.ap.ssid) snap.apSSID = rep.ap.ssid;
+  }
+  if (wifiUci && wifiUci.values) {
+    const vals = wifiUci.values;
+    let chosen = vals.default_radio0;
+    if (!chosen) {
+      const aps = Object.values(vals).filter((v) => v && v[".type"] === "wifi-iface" && (v.mode || "ap") === "ap" && v.disabled !== "1");
+      chosen = aps.find((v) => v.ssid) || aps[0];
+    }
+    if (chosen) { if (chosen.ssid) snap.apSSID = chosen.ssid; if (chosen.key != null) snap.apPassword = chosen.key; }
+  }
+  app.snap = snap;
+}
+
+/* ---------- Rendering ---------- */
+function effectiveLEDs() {
+  if (app.mode !== "live") return { wifi: "off", wifiEff: "solid", net: "off", netEff: "solid" };
+  if (app.ledPreviewOverride) return app.ledPreviewOverride;
+  return { wifi: app.snap.wifiLED || "off", wifiEff: app.snap.wifiLEDEffect || "solid", net: app.snap.netLED || "off", netEff: app.snap.netLEDEffect || "solid" };
+}
+
+function renderBlinkFrame() {
+  const leds = effectiveLEDs();
+  const wifiLit = leds.wifi !== "off" && ledLitAtTick(leds.wifiEff, app.blinkTick);
+  const netLit = leds.net !== "off" && ledLitAtTick(leds.netEff, app.blinkTick);
+  const wHex = wifiLit ? LED_HEX[leds.wifi] : LED_HEX.off;
+  const nHex = netLit ? LED_HEX[leds.net] : LED_HEX.off;
+
+  const wEl = $("twin-wifi-led"), nEl = $("twin-net-led");
+  wEl.style.color = wHex; wEl.style.filter = wifiLit ? `drop-shadow(0 0 6px ${wHex})` : "none";
+  nEl.style.color = nHex; nEl.style.filter = netLit ? `drop-shadow(0 0 6px ${nHex})` : "none";
+  for (const id of ["dot-wifi", "topo-led-w"]) { const el = $(id); if (el) { el.style.background = wHex; el.style.boxShadow = wifiLit ? `0 0 6px ${wHex}` : "none"; } }
+  for (const id of ["dot-net", "topo-led-n"]) { const el = $(id); if (el) { el.style.background = nHex; el.style.boxShadow = netLit ? `0 0 6px ${nHex}` : "none"; } }
+}
+
+function renderWeeklyBars() {
+  const host = $("bar-chart");
+  const vals = Array.isArray(app.snap.weeklyGB) ? app.snap.weeklyGB : [0, 0, 0, 0, 0, 0, 0];
+  const max = Math.max(0.5, ...vals);
+  const today = new Date();
+  host.innerHTML = vals.map((gb, idx) => {
+    const isToday = idx === vals.length - 1;
+    const dt = new Date(today.getTime() - (vals.length - 1 - idx) * 86400000);
+    const lbl = isToday ? "今" : String(dt.getDate());
+    const h = gb > 0 ? Math.max(12, Math.round((gb / max) * 56)) : 8;
+    return `<button class="bar-col ${isToday ? "today" : ""}" data-bar-gb="${gb.toFixed(2)}" data-bar-lbl="${isToday ? "今日" : dt.getDate() + "日"}" type="button">
+      <div class="bar-pill" style="height:${h}px"></div><span class="bar-day">${lbl}</span>
+    </button>`;
+  }).join("");
+}
+
+function currentActiveNodeInfo() {
+  const g = app.proxyGroups.find((x) => x.name === app.selectedGroup) || app.proxyGroups[0];
+  if (!g) return { name: app.snap.subscriptions.length ? "点此选线路" : "待导入配置", delayMs: null };
+  const n = app.proxyNodes[g.now];
+  return { name: g.now || "未选择", delayMs: n ? n.delayMs : null };
+}
+
+function renderProxyUI() {
+  const s = app.snap;
+  const ocOn = !!s.openClashRunning;
+  $("oc-ver-chip").textContent = ocOn ? `Mihomo ${s.mihomoVersion || "运行中"}` : "分流已关闭";
+  $("oc-ver-chip").className = `chip ${ocOn ? "purple" : ""}`;
+  $("sw-oc-main").classList.toggle("on", ocOn);
+  document.querySelectorAll("#proxy-mode-grid .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.pmode === s.proxyMode));
+
+  // Group pills
+  const gpHost = $("proxy-group-pills");
+  if (!app.proxyGroups.length) {
+    gpHost.innerHTML = `<span class="muted">暂无可用策略组，请先在下方导入规则源或开启分流内核</span>`;
+    $("proxy-node-grid").innerHTML = "";
+  } else {
+    gpHost.innerHTML = app.proxyGroups.map((g) => `
+      <button class="filter-pill purple ${g.name === app.selectedGroup ? "active" : ""}" data-pgroup="${esc(g.name)}" type="button">${esc(g.name)}</button>
+    `).join("");
+
+    const activeG = app.proxyGroups.find((g) => g.name === app.selectedGroup) || app.proxyGroups[0];
+    $("proxy-node-grid").innerHTML = activeG.all.map((nodeName) => {
+      const info = app.proxyNodes[nodeName] || { name: nodeName, type: "Node", delayMs: null };
+      const isSel = activeG.now === nodeName;
+      const d = info.delayMs;
+      const dCls = d == null ? "" : (d <= 0 ? "bad" : (d < 180 ? "fast" : (d < 400 ? "mid" : "bad")));
+      const dTxt = d == null ? "测速" : (d <= 0 ? "超时" : `${d} ms`);
+      return `
+        <div class="node-card ${isSel ? "selected" : ""}" data-select-node="${esc(nodeName)}" role="button" tabindex="0">
+          <div class="node-name">${esc(nodeName)}</div>
+          <div class="node-meta">
+            <span>${esc(info.type || "Node")}</span>
+            <span class="delay-tag ${dCls}" data-ping-node="${esc(nodeName)}" title="点此单独测速">${dTxt}</span>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  // Test targets
+  $("test-target-pills").innerHTML = TEST_TARGETS.map((t) => `
+    <button class="filter-pill ${t.id === app.testTargetId ? "active" : ""}" data-test-target="${esc(t.id)}" type="button">${esc(t.label)}</button>
+  `).join("");
+
+  // Subscriptions list
+  const subEl = $("sub-list");
+  if (!s.subscriptions.length) {
+    subEl.innerHTML = `<div class="muted" style="text-align:center;padding:10px 0;">暂无已保存规则源，点右上角「添加 / 上传」一键导入</div>`;
+  } else {
+    subEl.innerHTML = s.subscriptions.map((sub) => `
+      <div class="list-row">
+        <div class="list-main">
+          <div class="list-title">${esc(sub.name)}</div>
+          <div class="list-sub mono">${esc(sub.address)}</div>
+        </div>
+        <div class="btn-row" style="gap:5px;flex-shrink:0;">
+          <button class="btn btn-sm btn-primary" data-upd-sub="${esc(sub.name)}" type="button">更新</button>
+          <button class="btn btn-sm btn-danger" data-del-sub="${esc(sub.sectionId)}" type="button">删</button>
+        </div>
+      </div>`).join("");
+  }
+}
+
+function renderAll() {
+  const s = app.snap;
+  const live = app.mode === "live";
+  const online = live && (s.cellularOnline || s.repeaterConnected);
+  const leds = effectiveLEDs();
+
+  const dot = $("status-dot"), banner = $("context-banner");
+  if (app.mode === "live") {
+    dot.className = "status-dot"; $("conn-state").textContent = online ? "已联网" : "待联网"; banner.classList.add("hidden");
+  } else if (app.mode === "connecting") {
+    dot.className = "status-dot warn"; $("conn-state").textContent = "连接中";
+    banner.className = "banner info";
+    $("banner-title").textContent = "正在连接 F50 Pro 路由器";
+    $("banner-sub").textContent = "请确认已连入 F50 Pro 热点；点击可手动登录或填写路由器 IP";
+    $("banner-cta").textContent = "登录设置";
+  } else if (app.mode === "reconnecting") {
+    dot.className = "status-dot warn"; $("conn-state").textContent = "未连接";
+    banner.className = "banner warn";
+    $("banner-title").textContent = "未连接到 F50 Pro · 正在自动重连";
+    $("banner-sub").textContent = "请确认已连接 F50 Pro 热点（重启开机约 25 秒）；点此立即重试或改地址";
+    $("banner-cta").textContent = "连接设置";
+  } else {
+    dot.className = "status-dot off"; $("conn-state").textContent = "未登录";
+    banner.className = "banner info";
+    $("banner-title").textContent = "请先登录 F50 Pro（OpenWrt）";
+    $("banner-sub").textContent = "输入 OpenWrt root 密码即可同源直连控制";
+    $("banner-cta").textContent = "立即登录";
+  }
+
+  $("title-text").textContent = s.profile === "f50Pro" ? "中兴 F50 Pro" : s.model;
+  $("conn-carrier").textContent = !live
+    ? "等待连接路由器"
+    : ((s.repeaterConnected && (s.routeMode === "wifi_first" || s.routeMode === "wifi_only"))
+      ? `Wi-Fi 中继 · ${s.repeaterSSID}`
+      : `${s.operatorName}${s.networkType ? " " + s.networkType : ""}`);
+
+  $("lbl-wifi").textContent = `${LED_NAME[leds.wifi]}${leds.wifi === "off" ? "" : EFFECT_NAME[leds.wifiEff]}`;
+  $("lbl-net").textContent = `${LED_NAME[leds.net]}${leds.net === "off" ? "" : EFFECT_NAME[leds.netEff]}`;
+  $("sys-pill-txt").textContent = s.caps.dualBoot ? "OpenWrt" : "LuCI 后台";
+  renderBlinkFrame();
+
+  // 2x2 Primary Bento Grid
+  const ocOn = live && s.openClashRunning;
+  $("tile-proxy").classList.toggle("active-purple", ocOn);
+  $("tile-proxy-badge").textContent = !live ? "待连接" : (app.isTogglingProxy ? "切换中..." : (ocOn ? "已开启" : "已关闭"));
+  $("tile-proxy-badge").className = `bento-badge ${ocOn ? "purple" : ""}`;
+  $("tile-proxy-sub").textContent = !live ? "连接路由后一键启停" : (ocOn ? `${PMODE_LABEL[s.proxyMode] || "规则模式"} · 信号紫灯` : "当前直连 · 信号绿灯");
+
+  const activeNode = currentActiveNodeInfo();
+  $("tile-node-now").textContent = live ? activeNode.name : "登录后同步线路";
+  const nd = live ? activeNode.delayMs : null;
+  $("tile-node-delay").textContent = nd == null ? "选线路 ›" : (nd <= 0 ? "超时" : `${nd} ms`);
+  $("tile-node-delay").className = `bento-badge ${nd == null ? "blue" : (nd > 0 && nd < 220 ? "green" : "amber")}`;
+
+  $("tile-subs-sub").textContent = s.subscriptions.length ? `${s.subscriptions.length} 个规则源 · 粘贴/传文件` : "远程规则源 / 上传 YAML";
+
+  const activeSim = s.simCards.find((c) => c.cardId === s.activeCard);
+  $("tile-net").classList.toggle("active-green", live && (s.cellularOnline || s.repeaterConnected));
+  $("tile-net-badge").textContent = !live ? "未连接" : (s.repeaterConnected ? "中继在线" : ((s.cellularOnline && s.rsrp != null) ? `${s.rsrp.toFixed(0)} dBm` : (s.cellularOnline ? "在线" : "离线")));
+  $("tile-net-sub").textContent = !live
+    ? "SIM 卡槽与酒店 Wi-Fi"
+    : (s.repeaterConnected
+      ? `中继 ${s.repeaterSSID} · ${s.apClients.length} 台`
+      : `${activeSim ? activeSim.label : "主卡"} · ${s.apClients.length} 台在线`);
+
+  // Speed & Monthly Traffic
+  const [dNum, dUnit] = live ? splitSpeed(s.downBps) : ["--", ""];
+  const [uNum, uUnit] = live ? splitSpeed(s.upBps) : ["--", ""];
+  $("down-num").textContent = dNum; $("down-unit").textContent = dUnit;
+  $("up-num").textContent = uNum; $("up-unit").textContent = uUnit;
+  if (live) {
+    const [mNum, mUnit] = splitBytes(s.monthUsedBytes);
+    $("month-num").textContent = mNum; $("month-unit").textContent = mUnit;
+    $("today-txt").textContent = formatBytes(s.todayUsedBytes);
+  } else {
+    $("month-num").textContent = "--"; $("month-unit").textContent = "";
+    $("today-txt").textContent = "--";
+  }
+  renderWeeklyBars();
+
+  // Hardware Telemetry
+  $("chip-kernel").textContent = s.openwrtRelease || s.kernel;
+  if (s.socTempC != null) {
+    $("st-temp").textContent = `${s.socTempC.toFixed(1)}℃${s.modemTempC != null ? " / " + s.modemTempC.toFixed(1) + "℃" : ""}`;
+    $("bar-temp").style.width = `${Math.min(100, Math.max(10, ((s.socTempC - 25) / 55) * 100))}%`;
+    $("bar-temp").style.background = s.socTempC < 50 ? "var(--green)" : (s.socTempC < 65 ? "var(--amber)" : "var(--red)");
+  } else {
+    $("st-temp").textContent = "--"; $("bar-temp").style.width = "0%";
+  }
+  if (s.memTotalMB > 0) {
+    const memPct = Math.round(((s.memTotalMB - s.memAvailMB) / s.memTotalMB) * 100);
+    $("st-mem").textContent = `${s.memAvailMB} / ${s.memTotalMB} MB`; $("bar-mem").style.width = `${memPct}%`;
+  } else {
+    $("st-mem").textContent = "--"; $("bar-mem").style.width = "0%";
+  }
+  if (s.storageTotalMB > 0) {
+    const diskPct = Math.min(100, Math.round((s.storageUsedMB / s.storageTotalMB) * 100));
+    $("st-disk").textContent = `${s.storageUsedMB} / ${s.storageTotalMB} MB`; $("bar-disk").style.width = `${diskPct}%`;
+  } else {
+    $("st-disk").textContent = "--"; $("bar-disk").style.width = "0%";
+  }
+  $("st-uptime").textContent = live ? formatUptime(s.uptimeSeconds) : "--";
+  $("st-wanip").textContent = live ? (s.wanIPv4 || (s.repeaterIP ? `中继 ${s.repeaterIP}` : (s.routeMode === "wifi_only" ? "仅中继待连" : "待分配 IP"))) : "--";
+
+  // Network Topology
+  if (!live) {
+    $("topo-wan-name").textContent = "未连接"; $("topo-wan-meta").textContent = "等待同步";
+  } else if (s.repeaterConnected && (s.routeMode === "wifi_first" || s.routeMode === "wifi_only")) {
+    $("topo-wan-name").textContent = s.repeaterSSID; $("topo-wan-meta").textContent = "Wi-Fi 中继";
+  } else {
+    $("topo-wan-name").textContent = s.operatorName; $("topo-wan-meta").textContent = s.cellularOnline ? `${s.networkType} · ${s.band}` : "未联网";
+  }
+  $("topo-cli-meta").textContent = `${s.apClients.length} 台`;
+  $("topo-link-l").classList.toggle("offline", !online);
+  $("topo-link-r").classList.toggle("offline", !live);
+
+  // Clients
+  $("chip-client-cnt").textContent = `${s.apClients.length} 台在线`;
+  $("client-list").innerHTML = s.apClients.length
+    ? s.apClients.map((c) => `
+        <div class="list-row">
+          <div class="list-main"><div class="list-title">${esc(c.host)}</div><div class="list-sub mono">${esc(c.ip)}${c.mac ? " · " + esc(c.mac) : ""}</div></div>
+          <span class="chip green">在线</span>
+        </div>`).join("")
+    : `<div class="muted" style="text-align:center;padding:8px 0;">${live ? "暂无已连接的终端设备" : "连接路由器后自动显示在线设备"}</div>`;
+
+  // Capability guards
+  $("card-sim-matrix").classList.toggle("hidden", !s.caps.keys && !s.caps.dash);
+  $("card-rf-signal").classList.toggle("hidden", !s.caps.dash);
+  $("card-repeater").classList.toggle("hidden", !s.caps.repeater);
+  $("card-led-lab").classList.toggle("hidden", !s.caps.keys);
+  $("card-addons").classList.toggle("hidden", !s.caps.addons);
+  $("btn-switch-android").classList.toggle("hidden", !s.caps.dualBoot);
+
+  // SIM Matrix & RF
+  $("sim-grid").innerHTML = s.simCards.map((c) => `
+    <button class="sim-card ${c.isActive && live ? "active" : ""}" data-sim-id="${c.cardId}" type="button">
+      <div class="sim-card-top"><span>${esc(c.label)}</span><span class="chip ${c.isActive && live ? "green" : ""}">${c.isActive && live ? "使用中" : `卡 ${c.cardId}`}</span></div>
+      <div class="sim-card-op">${esc(c.operatorName)} · 通道 ${esc(c.channel)}</div>
+    </button>`).join("");
+
+  $("rf-badge").textContent = !live ? "未连接" : (s.cellularOnline ? `${s.networkType} · ${s.band}` : "未注册网络");
+  $("rf-badge").className = `chip ${live && s.cellularOnline ? "green" : "amber"}`;
+  if (s.rsrp != null) {
+    $("rf-rsrp").textContent = `${s.rsrp.toFixed(1)} dBm`;
+    $("bar-rsrp").style.width = `${Math.min(100, Math.max(8, ((s.rsrp + 120) / 60) * 100))}%`;
+  } else {
+    $("rf-rsrp").textContent = "--"; $("bar-rsrp").style.width = "0%";
+  }
+  if (s.sinr != null) {
+    $("rf-sinr").textContent = `${s.sinr.toFixed(1)} dB${s.rsrq != null ? " / " + s.rsrq.toFixed(1) + " dB" : ""}`;
+    $("bar-sinr").style.width = `${Math.min(100, Math.max(8, ((s.sinr + 5) / 35) * 100))}%`;
+  } else {
+    $("rf-sinr").textContent = "--"; $("bar-sinr").style.width = "0%";
+  }
+  $("rf-band").textContent = live && s.band !== "--" ? `${s.band} · ${s.bandwidthMHz}MHz · PCI ${s.pci}` : "--";
+  $("rf-qos").textContent = live && s.qosDownMbps > 0 ? `${s.qosDownMbps} / ${s.qosUpMbps} Mbps` : "--";
+
+  // Repeater
+  $("rep-status-chip").textContent = s.repeaterConnected ? `已中继 · ${s.repeaterSSID}` : "未连接上级";
+  $("rep-status-chip").className = `chip ${s.repeaterConnected ? "cyan" : ""}`;
+  $("rep-connected-box").classList.toggle("hidden", !s.repeaterConnected);
+  if (s.repeaterConnected) {
+    $("rep-conn-ssid").textContent = `已连接上级：${s.repeaterSSID}`;
+    $("rep-conn-ip").textContent = s.repeaterIP ? `分配 IP：${s.repeaterIP}` : "已通过上级 Wi-Fi 转发";
+  }
+  document.querySelectorAll("#route-mode-grid .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === s.routeMode));
+
+  renderProxyUI();
+  renderScannedWiFi();
+  renderSMS();
+  renderAddons();
+
+  if (document.activeElement !== $("inp-ap-ssid")) $("inp-ap-ssid").value = s.apSSID || "";
+  if (document.activeElement !== $("inp-ap-pass")) $("inp-ap-pass").value = s.apPassword || "";
+}
+
+function renderScannedWiFi() {
+  const el = $("wifi-scan-list");
+  if (!app.scannedWiFi.length) { el.innerHTML = `<div class="muted" style="text-align:center;padding:8px 0;">点击上方按钮扫描周围酒店 / 公司 Wi-Fi</div>`; return; }
+  el.innerHTML = app.scannedWiFi.map((w, idx) => `
+    <div class="list-row">
+      <div class="list-main">
+        <div class="list-title">${esc(w.ssid)}</div>
+        <div class="list-sub">${String(w.band || "").includes("5") ? "5GHz" : "2.4GHz"} · 信道 ${esc(w.channel)} · ${esc(w.signal)} dBm · ${w.encryption === "none" ? "开放" : "加密"}</div>
+      </div>
+      <button class="btn btn-sm btn-primary" data-join-wifi="${idx}" type="button">连接</button>
+    </div>`).join("");
+}
+
+function renderSMS() {
+  const el = $("sms-list");
+  if (!app.sms.length) { el.innerHTML = `<div class="muted" style="text-align:center;padding:20px 0;">当前卡槽暂无短信，可点击右上角「同步短信」</div>`; return; }
+  el.innerHTML = app.sms.map((m) => {
+    const otp = extractOTP(m.body);
+    return `
+      <div class="sms-item">
+        <div class="sms-head"><span class="sms-sender">${esc(m.sender)} ${m.unread ? '<span class="chip blue">新</span>' : ""}</span><span class="sms-date">${esc(m.dateText)}</span></div>
+        <div class="sms-body">${esc(m.body)}</div>
+        <div class="sms-foot">
+          <div>${otp ? `<button class="otp-btn" data-copy-otp="${esc(otp)}" type="button">复制验证码 ${esc(otp)}</button>` : "<span></span>"}</div>
+          <button class="btn btn-sm btn-danger" data-del-sms="${esc(m.id)}" type="button">删除</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function renderAddons() {
+  const el = $("addons-list");
+  if (!app.addons.length) { el.innerHTML = `<div class="muted" style="text-align:center;padding:10px 0;">点击右上角刷新读取已安装模块</div>`; return; }
+  el.innerHTML = app.addons.map((a) => `
+    <div class="list-row">
+      <div class="list-main">
+        <div class="list-title">${esc(a.name)} ${a.version ? `<span class="muted mono">v${esc(a.version)}</span>` : ""}</div>
+        <div class="list-sub">${esc(a.description || a.id)}</div>
+      </div>
+      ${a.protectedUI ? `<span class="chip green">核心常驻</span>` : `<button class="switch ${a.enabled ? "on" : ""}" data-addon-id="${esc(a.id)}" data-addon-on="${a.enabled ? "1" : "0"}" type="button" aria-label="切换 ${esc(a.name)}"></button>`}
+    </div>`).join("");
+}
+
+function renderLEDSwatches() {
+  const colors = ["yellow","purple","green","cyan","white","blue","red","off"];
+  const effs = ["solid","slow","fast","double"];
+  const mkC = (c, sel, g) => `<button class="swatch ${sel === c ? "selected" : ""}" data-led-group="${g}" data-led-val="${c}" type="button"><i class="led-dot-mini" style="background:${LED_HEX[c]};margin:0;${c === "white" ? "box-shadow:inset 0 0 0 1px rgba(15,23,42,0.28);" : ""}"></i>${LED_NAME[c]}</button>`;
+  $("swatches-wifi").innerHTML = colors.map((c) => mkC(c, app.ledPickWifi, "wifi")).join("");
+  $("swatches-net").innerHTML = colors.map((c) => mkC(c, app.ledPickNet, "net")).join("");
+  $("swatches-eff").innerHTML = effs.map((e) => `<button class="swatch ${app.ledPickEff === e ? "selected" : ""}" data-led-group="eff" data-led-val="${e}" type="button">${EFFECT_NAME[e]}</button>`).join("");
+}
+
+/* ---------- Proxy & Subscription Actions ---------- */
+function requireLive() {
+  if (app.mode === "live") return true;
+  showToast("请先登录并连接 F50 Pro 路由器", "err");
+  openModal("modal-connect");
+  return false;
+}
+
+async function toggleOpenClash() {
+  if (!requireLive() || app.isTogglingProxy) return;
+  const nextEnable = !app.snap.openClashRunning;
+  app.isTogglingProxy = true; renderAll();
+  try {
+    if (app.snap.caps.keys) {
+      const res = await ubusCall("f50pro-keys", "run_action", { action: nextEnable ? "openclash_on" : "openclash_off" }, { timeoutMs: 12000 });
+      if (res && res.ok === 0) throw new Error(res.error || "切换分流状态失败");
+    } else {
+      await ensureLuCISession();
+      const resp = await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/action`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ action: nextEnable ? "start" : "stop" }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    }
+    app.snap.openClashRunning = nextEnable;
+    showToast(nextEnable ? "智能分流已开启 · 信号紫灯" : "智能分流已关闭 · 信号绿灯", "ok");
+    setTimeout(() => { pollOnce(false); if (nextEnable) refreshMihomoProxies(); }, 1200);
+  } catch (e) {
+    showToast("切换分流失败：" + e.message, "err");
+  } finally {
+    app.isTogglingProxy = false; renderAll();
+  }
+}
+
+async function setProxyMode(pmode) {
+  if (!requireLive()) return;
+  try {
+    await mihomoFetch("/configs", "PATCH", { mode: pmode }, 5000);
+    app.snap.proxyMode = pmode; renderAll();
+    showToast(`分流模式已切换为「${PMODE_LABEL[pmode]}」`, "ok");
+  } catch (e) { showToast("切换模式失败：" + e.message, "err"); }
+}
+
+async function selectNode(groupName, nodeName) {
+  if (!requireLive()) return;
+  try {
+    await mihomoFetch(`/proxies/${encodeURIComponent(groupName)}`, "PUT", { name: nodeName }, 5000);
+    const g = app.proxyGroups.find((x) => x.name === groupName);
+    if (g) g.now = nodeName;
+    renderAll();
+    showToast(`已切换出口线路 → ${nodeName}`, "ok");
+  } catch (e) { showToast("切换线路失败：" + e.message, "err"); }
+}
+
+async function pingSingleNode(nodeName) {
+  if (!requireLive()) return;
+  const target = TEST_TARGETS.find((t) => t.id === app.testTargetId) || TEST_TARGETS[0];
+  try {
+    const q = new URLSearchParams({ timeout: "5000", url: target.url });
+    const res = await mihomoFetch(`/proxies/${encodeURIComponent(nodeName)}/delay?${q}`, "GET", null, 7000);
+    const d = Number(res.delay) || 0;
+    if (app.proxyNodes[nodeName]) app.proxyNodes[nodeName].delayMs = d;
+    renderAll();
+    showToast(`${nodeName} (${target.label})：${d > 0 ? d + " ms" : "超时"}`, d > 0 ? "ok" : "err");
+  } catch (e) {
+    if (app.proxyNodes[nodeName]) app.proxyNodes[nodeName].delayMs = 0;
+    renderAll();
+    showToast(`${nodeName} 测速超时`, "err");
+  }
+}
+
+async function testActiveGroupDelay() {
+  if (!requireLive() || app.isTestingGroup || !app.selectedGroup) return;
+  const target = TEST_TARGETS.find((t) => t.id === app.testTargetId) || TEST_TARGETS[0];
+  const btn = $("btn-test-group");
+  app.isTestingGroup = true; btn.disabled = true; btn.textContent = "测速中...";
+  try {
+    const q = new URLSearchParams({ timeout: "5000", url: target.url });
+    const res = await mihomoFetch(`/group/${encodeURIComponent(app.selectedGroup)}/delay?${q}`, "GET", null, 12000);
+    const g = app.proxyGroups.find((x) => x.name === app.selectedGroup);
+    if (g) {
+      g.all.forEach((n) => {
+        if (!app.proxyNodes[n]) app.proxyNodes[n] = { name: n, type: "Node", delayMs: 0 };
+        app.proxyNodes[n].delayMs = (typeof res[n] === "number" && res[n] > 0) ? res[n] : 0;
+      });
+    }
+    renderAll();
+    showToast(`全组 ${target.label} 测速完成`, "ok");
+  } catch (e) {
+    showToast("测速失败：" + e.message, "err");
+  } finally {
+    app.isTestingGroup = false; btn.disabled = false; btn.textContent = "一键全组测速";
+  }
+}
+
+function decodeBase64UTF8(raw) {
+  let s = String(raw || "").trim().replace(/-/g, "+").replace(/_/g, "/").replace(/\s+/g, "");
+  if (!s) return "";
+  while (s.length % 4 !== 0) s += "=";
+  try {
+    const bin = atob(s);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  } catch (_) { return ""; }
+}
+
+function unwrapSubscriptionInput(raw) {
+  const s = String(raw || "").trim();
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^sub:\/\//i.test(s)) {
+    const payload = s.slice(6).split("#")[0].split("?")[0];
+    const dec = decodeBase64UTF8(payload).trim();
+    if (/^https?:\/\//i.test(dec)) return dec;
+  }
+  if (/^(clash|clashmeta|stash|shadowrocket|loon|surge):\/\//i.test(s)) {
+    try {
+      const u = new URL(s);
+      const q = u.searchParams.get("url") || u.searchParams.get("sub");
+      if (q && /^https?:\/\//i.test(q)) return q;
+    } catch (_) {}
+  }
+  return s;
+}
+
+function yamlQ(v) { return JSON.stringify(String(v ?? "")); }
+
+function parseShareURI(uri) {
+  const line = String(uri || "").trim();
+  if (!line || line.startsWith("#")) return null;
+  try {
+    if (/^vmess:\/\//i.test(line)) {
+      const cfg = JSON.parse(decodeBase64UTF8(line.slice(8)));
+      if (!cfg.add || !cfg.port || !cfg.id) return null;
+      const name = String(cfg.ps || `${cfg.add}:${cfg.port}`).trim();
+      const lines = [
+        `  - name: ${yamlQ(name)}`,
+        `    type: vmess`,
+        `    server: ${yamlQ(cfg.add)}`,
+        `    port: ${Number(cfg.port)}`,
+        `    uuid: ${yamlQ(cfg.id)}`,
+        `    alterId: ${Number(cfg.aid) || 0}`,
+        `    cipher: ${yamlQ(cfg.scy || "auto")}`,
+        `    udp: true`,
+      ];
+      if (cfg.tls === "tls") {
+        lines.push(`    tls: true`);
+        if (cfg.sni || cfg.host) lines.push(`    servername: ${yamlQ(cfg.sni || cfg.host)}`);
+      }
+      if (cfg.net === "ws") {
+        lines.push(`    network: ws`, `    ws-opts:`, `      path: ${yamlQ(cfg.path || "/")}`);
+        if (cfg.host) lines.push(`      headers:`, `        Host: ${yamlQ(cfg.host)}`);
+      } else if (cfg.net === "grpc") {
+        lines.push(`    network: grpc`, `    grpc-opts:`, `      grpc-service-name: ${yamlQ(cfg.path || "")}`);
+      }
+      return { name, type: "VMess", block: lines.join("\n") };
+    }
+    if (/^ss:\/\//i.test(line)) {
+      const hashIdx = line.indexOf("#");
+      const name = hashIdx > -1 ? decodeURIComponent(line.slice(hashIdx + 1)).trim() : "";
+      const body = (hashIdx > -1 ? line.slice(5, hashIdx) : line.slice(5)).split("?")[0];
+      let method = "", pass = "", host = "", port = 0;
+      if (body.includes("@")) {
+        const [credPart, hp] = body.split("@");
+        const cred = credPart.includes(":") ? credPart : decodeBase64UTF8(credPart);
+        const ci = cred.indexOf(":");
+        method = decodeURIComponent(cred.slice(0, ci));
+        pass = decodeURIComponent(cred.slice(ci + 1));
+        const li = hp.lastIndexOf(":");
+        host = hp.slice(0, li).replace(/^\[|\]$/g, "");
+        port = Number(hp.slice(li + 1));
+      } else {
+        const full = decodeBase64UTF8(body);
+        const at = full.lastIndexOf("@");
+        if (at < 0) return null;
+        const cred = full.slice(0, at), hp = full.slice(at + 1);
+        const ci = cred.indexOf(":"), li = hp.lastIndexOf(":");
+        method = cred.slice(0, ci); pass = cred.slice(ci + 1);
+        host = hp.slice(0, li).replace(/^\[|\]$/g, ""); port = Number(hp.slice(li + 1));
+      }
+      if (!host || !port || !method) return null;
+      const finalName = name || `${host}:${port}`;
+      return {
+        name: finalName, type: "Shadowsocks",
+        block: [`  - name: ${yamlQ(finalName)}`, `    type: ss`, `    server: ${yamlQ(host)}`, `    port: ${port}`, `    cipher: ${yamlQ(method)}`, `    password: ${yamlQ(pass)}`, `    udp: true`].join("\n"),
+      };
+    }
+    if (/^vless:\/\//i.test(line)) {
+      const u = new URL(line);
+      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `${u.hostname}:${u.port || 443}`).trim();
+      const q = u.searchParams, sec = (q.get("security") || "").toLowerCase(), net = (q.get("type") || "tcp").toLowerCase();
+      const lines = [
+        `  - name: ${yamlQ(name)}`, `    type: vless`, `    server: ${yamlQ(u.hostname)}`, `    port: ${Number(u.port) || 443}`,
+        `    uuid: ${yamlQ(decodeURIComponent(u.username))}`, `    udp: true`,
+      ];
+      if (q.get("flow")) lines.push(`    flow: ${yamlQ(q.get("flow"))}`);
+      if (sec === "tls" || sec === "reality") {
+        lines.push(`    tls: true`);
+        if (q.get("sni")) lines.push(`    servername: ${yamlQ(q.get("sni"))}`);
+        if (q.get("fp")) lines.push(`    client-fingerprint: ${yamlQ(q.get("fp"))}`);
+        if (sec === "reality" && q.get("pbk")) {
+          lines.push(`    reality-opts:`, `      public-key: ${yamlQ(q.get("pbk"))}`);
+          if (q.get("sid")) lines.push(`      short-id: ${yamlQ(q.get("sid"))}`);
+        }
+      }
+      if (net === "ws") {
+        lines.push(`    network: ws`, `    ws-opts:`, `      path: ${yamlQ(q.get("path") || "/")}`);
+        if (q.get("host")) lines.push(`      headers:`, `        Host: ${yamlQ(q.get("host"))}`);
+      } else if (net === "grpc") {
+        lines.push(`    network: grpc`, `    grpc-opts:`, `      grpc-service-name: ${yamlQ(q.get("serviceName") || "")}`);
+      }
+      return { name, type: "VLESS", block: lines.join("\n") };
+    }
+    if (/^trojan:\/\//i.test(line)) {
+      const u = new URL(line);
+      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `${u.hostname}:${u.port || 443}`).trim();
+      const q = u.searchParams;
+      const lines = [
+        `  - name: ${yamlQ(name)}`, `    type: trojan`, `    server: ${yamlQ(u.hostname)}`, `    port: ${Number(u.port) || 443}`,
+        `    password: ${yamlQ(decodeURIComponent(u.username))}`, `    udp: true`,
+      ];
+      if (q.get("sni")) lines.push(`    sni: ${yamlQ(q.get("sni"))}`);
+      if (q.get("allowInsecure") === "1") lines.push(`    skip-cert-verify: true`);
+      if ((q.get("type") || "").toLowerCase() === "ws") {
+        lines.push(`    network: ws`, `    ws-opts:`, `      path: ${yamlQ(q.get("path") || "/")}`);
+        if (q.get("host")) lines.push(`      headers:`, `        Host: ${yamlQ(q.get("host"))}`);
+      }
+      return { name, type: "Trojan", block: lines.join("\n") };
+    }
+    if (/^(hysteria2|hy2):\/\//i.test(line)) {
+      const u = new URL(line.replace(/^hy2:\/\//i, "hysteria2://"));
+      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `${u.hostname}:${u.port || 443}`).trim();
+      const q = u.searchParams;
+      const lines = [
+        `  - name: ${yamlQ(name)}`, `    type: hysteria2`, `    server: ${yamlQ(u.hostname)}`, `    port: ${Number(u.port) || 443}`,
+        `    password: ${yamlQ(decodeURIComponent(u.username))}`,
+      ];
+      if (q.get("sni")) lines.push(`    sni: ${yamlQ(q.get("sni"))}`);
+      if (q.get("insecure") === "1") lines.push(`    skip-cert-verify: true`);
+      if (q.get("obfs")) {
+        lines.push(`    obfs: ${yamlQ(q.get("obfs"))}`);
+        if (q.get("obfs-password")) lines.push(`    obfs-password: ${yamlQ(q.get("obfs-password"))}`);
+      }
+      return { name, type: "Hysteria2", block: lines.join("\n") };
+    }
+  } catch (_) {}
+  return null;
+}
+
+function convertInputToMihomoYAML(rawText) {
+  const trimmed = String(rawText || "").trim();
+  if (/(^|\n)\s*(proxies|proxy-groups|proxy-providers)\s*:/i.test(trimmed)) {
+    return { yaml: trimmed, convertedNodes: null };
+  }
+  let lines = trimmed.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  let parsed = lines.map(parseShareURI).filter(Boolean);
+  if (!parsed.length && lines.length <= 2 && /^[A-Za-z0-9+/=_-]{24,}$/.test(trimmed.replace(/\s+/g, ""))) {
+    const dec = decodeBase64UTF8(trimmed);
+    if (dec) parsed = dec.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map(parseShareURI).filter(Boolean);
+  }
+  if (!parsed.length) return { yaml: "", convertedNodes: null };
+  const seen = new Map();
+  parsed.forEach((n) => {
+    const c = (seen.get(n.name) || 0) + 1;
+    seen.set(n.name, c);
+    if (c > 1) {
+      const oldN = n.name;
+      n.name = `${oldN} ${c}`;
+      n.block = n.block.replace(`name: ${yamlQ(oldN)}`, `name: ${yamlQ(n.name)}`);
+    }
+  });
+  const namesYaml = parsed.map((n) => `      - ${yamlQ(n.name)}`).join("\n");
+  const yaml = [
+    `mixed-port: 7890`,
+    `allow-lan: true`,
+    `mode: rule`,
+    `log-level: warning`,
+    `proxies:`,
+    parsed.map((n) => n.block).join("\n"),
+    `proxy-groups:`,
+    `  - name: "出口选择"`,
+    `    type: select`,
+    `    proxies:`,
+    `      - "♻️ 自动测速"`,
+    namesYaml,
+    `      - DIRECT`,
+    `  - name: "♻️ 自动测速"`,
+    `    type: url-test`,
+    `    url: "http://www.gstatic.com/generate_204"`,
+    `    interval: 300`,
+    `    proxies:`,
+    namesYaml,
+    `rules:`,
+    `  - GEOIP,LAN,DIRECT`,
+    `  - GEOIP,CN,DIRECT`,
+    `  - MATCH,出口选择`,
+  ].join("\n");
+  return { yaml, convertedNodes: parsed };
+}
+
+async function saveSubscriptionURL() {
+  if (!requireLive()) return;
+  const name = $("inp-sub-name").value.trim() || "默认规则源";
+  const url = unwrapSubscriptionInput($("inp-sub-url").value);
+  if (!/^https?:\/\//i.test(url)) { showToast("请输入有效的 http://、https:// 或标准规则源链接", "err"); return; }
+  closeModal("modal-import");
+  try {
+    showToast("正在保存并拉取规则源...");
+    await ensureLuCISession();
+    const r = await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/add_subscription`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ name, address: url, sub_ua: "clash.meta" }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    await triggerSubUpdate(name);
+    await pollOnce(false);
+    setTimeout(refreshMihomoProxies, 2500);
+    showToast(`规则源「${name}」已添加并开始更新`, "ok");
+  } catch (e) { showToast("添加规则源失败：" + e.message, "err"); }
+}
+
+async function triggerSubUpdate(filename) {
+  if (!requireLive()) return;
+  await ensureLuCISession();
+  await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/update_config`, {
+    method: "POST", credentials: "include",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ filename: filename || "config" }),
+  });
+}
+
+async function uploadLocalYAML() {
+  if (!requireLive()) return;
+  const rawName = $("inp-yaml-name").value.trim() || "f50pro-web-import";
+  const rawInput = $("inp-yaml-text").value.trim();
+  if (!rawInput || rawInput.length < 12) { showToast("请先选择 YAML 文件或粘贴配置链接 / 文本", "err"); return; }
+  const { yaml, convertedNodes } = convertInputToMihomoYAML(rawInput);
+  if (!yaml) { showToast("未识别到有效 YAML 或标准协议配置链接", "err"); return; }
+  const filename = sanitizeYamlFilename(rawName);
+  closeModal("modal-import");
+  try {
+    showToast(convertedNodes ? `已本地编译 ${convertedNodes.length} 条线路，正在推送 ${filename}...` : `正在推送 ${filename} 并重启内核...`);
+    await ensureLuCISession();
+    const fd = new FormData();
+    fd.append("file", new Blob([yaml], { type: "application/x-yaml" }), filename);
+    const up = await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/upload_config`, { method: "POST", credentials: "include", body: fd });
+    if (!up.ok) throw new Error(`上传失败 HTTP ${up.status}`);
+    const act = await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/action`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ action: "restart", config_file: filename }),
+    });
+    if (!act.ok) throw new Error(`重启生效失败 HTTP ${act.status}`);
+    showToast(`${filename} 已推送激活，正在刷新策略组...`, "ok");
+    setTimeout(() => { pollOnce(false); refreshMihomoProxies(); }, 3000);
+  } catch (e) { showToast(e.message, "err"); }
+}
+
+/* ---------- Other Device Actions ---------- */
+async function copyText(str, okMsg) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(str);
+    else { const ta = document.createElement("textarea"); ta.value = str; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+    showToast(okMsg || "已复制到剪贴板", "ok");
+  } catch (_) { showToast("复制失败，请长按手动复制", "err"); }
+}
+
+function showHotspotQR() {
+  const ssid = app.snap.apSSID || "F50Pro-OpenWrt", pass = app.snap.apPassword || "";
+  const payload = pass ? `WIFI:T:WPA;S:${wifiEscape(ssid)};P:${wifiEscape(pass)};;` : `WIFI:T:nopass;S:${wifiEscape(ssid)};;`;
+  try { $("qr-img").src = window.makeQRDataURL(payload, 8, 3); } catch (e) { showToast("二维码生成失败：" + e.message, "err"); return; }
+  app.qrRevealPass = false;
+  $("qr-ssid").textContent = ssid;
+  $("qr-pass-hint").textContent = pass ? "密码：••••••••" : "无密码（开放热点）";
+  $("btn-toggle-qr-pass").textContent = "显示明文密码";
+  openModal("modal-qr");
+}
+
+function askConfirm(title, desc, fn) { $("confirm-title").textContent = title; $("confirm-desc").textContent = desc; app.confirmAction = fn; openModal("modal-confirm"); }
+
+async function switchSim(cardId) {
+  if (!requireLive()) return;
+  try {
+    showToast(`正在切换至卡 ${cardId}...`);
+    const res = await ubusCall("mu300dash", "data_sim_set", { target: `f50pro-card-${cardId}` }, { timeoutMs: 8000 });
+    if (res && res.ok === 0) throw new Error(res.error || "切卡失败");
+    showToast("卡槽已切换，等待 5G 重新驻网...", "ok");
+    setTimeout(() => pollOnce(false), 1200);
+  } catch (e) { showToast(e.message, "err"); }
+}
+
+async function setRouteMode(mode) {
+  if (!requireLive()) return;
+  try {
+    const res = await ubusCall("f50pro-repeater", "route_mode", { mode }, { timeoutMs: 8000 });
+    if (res && res.ok === 0) throw new Error(res.error || "切换失败");
+    app.snap.routeMode = mode; renderAll(); showToast(`出口已切换为「${ROUTE_LABEL[mode]}」`, "ok");
+  } catch (e) { showToast(e.message, "err"); }
+}
+
+async function scanWiFiList() {
+  if (!requireLive()) return;
+  const btn = $("btn-scan-wifi"); btn.disabled = true; btn.textContent = "正在扫描周围 Wi-Fi...";
+  try {
+    const res = await ubusCall("f50pro-repeater", "scan", {}, { timeoutMs: 14000 });
+    const raw = Array.isArray(res.list) ? res.list : (Array.isArray(res.results) ? res.results : []);
+    app.scannedWiFi = raw.filter((x) => x && String(x.ssid || "").trim()).map((x) => ({
+      ssid: String(x.ssid).trim(), bssid: x.bssid || "", signal: Number(x.signal) || -70,
+      channel: Number(x.channel) || 6, band: x.band || (Number(x.channel) > 14 ? "5g" : "2g"), encryption: x.encryption || "psk2",
+    })).sort((a, b) => b.signal - a.signal);
+    renderScannedWiFi(); showToast(`扫描完成，发现 ${app.scannedWiFi.length} 个热点`, "ok");
+  } catch (e) { showToast("扫描失败：" + e.message, "err"); }
+  finally { btn.disabled = false; btn.textContent = "扫描周围 2.4G / 5G Wi-Fi"; }
+}
+
+async function loadSMS(syncFirst = false) {
+  if (app.mode !== "live") { renderSMS(); return; }
+  try {
+    if (syncFirst) await ubusCall("mu300dash", "sms_sync", { slot: "1" }, { timeoutMs: 8000 });
+    const res = await ubusCall("mu300dash", "sms_list", { page: "1", slot: "1" }, { timeoutMs: 6000 });
+    app.sms = (Array.isArray(res.msgs) ? res.msgs : []).map((m, idx) => ({
+      id: String(m.id ?? idx), sender: m.sender || m.num || m.from || "未知号码",
+      body: m.text || m.body || m.content || "", dateText: m.date || m.time || "",
+      unread: m.unread === true || Number(m.unread) === 1,
+    }));
+    renderSMS(); if (syncFirst) showToast(`已同步 ${app.sms.length} 条短信`, "ok");
+  } catch (e) { showToast("读取短信失败：" + e.message, "err"); }
+}
+
+async function loadAddons() {
+  if (app.mode !== "live") { renderAddons(); return; }
+  try {
+    const res = await ubusCall("f50pro-addons", "status", {}, { timeoutMs: 6000 });
+    const enabledSet = new Set(Array.isArray(res.enabled_list) ? res.enabled_list : []);
+    app.addons = (Array.isArray(res.addons) ? res.addons : []).map((it) => ({
+      id: String(it.id || ""), name: it.name || it.id || "扩展模块", version: it.version || "",
+      description: it.description || "", enabled: enabledSet.has(it.id) || it.enabled === true, protectedUI: !!it.protected_ui,
+    }));
+    renderAddons();
+  } catch (e) { showToast("读取扩展失败：" + e.message, "err"); }
+}
+
+async function runPreviewLED(wifi, net, eff) {
+  if (!requireLive()) return;
+  app.ledPreviewOverride = { wifi, wifiEff: eff, net, netEff: eff };
+  renderAll();
+  setTimeout(() => { app.ledPreviewOverride = null; renderAll(); }, 4000);
+  try { await ubusCall("f50pro-keys", "preview_led", { wifi_color: wifi, wifi_effect: eff, net_color: net, net_effect: eff, name: "Web 面板试灯", duration: 4 }); showToast("已发送试灯指令到机身（4 秒后恢复）", "ok"); } catch (e) { showToast(e.message, "err"); }
+}
+
+async function switchToAndroid() {
+  if (!requireLive()) return;
+  try {
+    const res = await ubusCall("f50pro-keys", "run_action", { action: "system_switch" }, { timeoutMs: 8000 });
+    if (res && res.ok === 0) throw new Error(res.error || "切换失败");
+    app.mode = "reconnecting"; renderAll(); drawWaveFrame(0);
+    showToast("已触发切回原厂 Android，设备正在重启...", "ok");
+  } catch (e) { showToast(e.message, "err"); }
+}
+
+async function rebootDevice() {
+  if (!requireLive()) return;
+  try {
+    if (app.snap.caps.keys) await ubusCall("f50pro-keys", "run_action", { action: "reboot" }, { timeoutMs: 6000 });
+    else await ubusCall("system", "reboot", {}, { timeoutMs: 6000 });
+    app.mode = "reconnecting"; renderAll(); drawWaveFrame(0);
+    showToast("重启指令已发送，约 25 秒后自动重连", "ok");
+  } catch (e) { showToast(e.message, "err"); }
+}
+
+/* ---------- Polling & Boot ---------- */
+async function pollOnce(fast = true) {
+  if (app.mode === "auth_required" || app.mode === "connecting") return;
+  if (location.hostname === "t3-page.localhost" || location.protocol === "file:") return;
+  if (app.mode === "reconnecting" && !app.sid && !app.password) {
+    try {
+      const probe = await postUbus({ jsonrpc: "2.0", id: app.rpcId++, method: "call", params: ["00000000000000000000000000000000", "system", "board", {}] }, 2200);
+      if (probe && (probe.result || probe.error)) { app.mode = "auth_required"; renderAll(); openModal("modal-connect"); }
+    } catch (_) {}
+    return;
+  }
+  try {
+    await fetchLiveSnapshot(fast);
+    const wasRec = app.mode === "reconnecting";
+    app.failStreak = 0; app.mode = "live"; renderAll();
+    if (wasRec) { drawWaveFrame(0); refreshMihomoProxies(); showToast("已重新连上 F50 Pro", "ok"); }
+  } catch (e) {
+    if (e && e.code === "AUTH") { app.mode = "auth_required"; renderAll(); return; }
+    app.failStreak += 1;
+    if (app.failStreak >= 2 && app.mode !== "reconnecting") { app.mode = "reconnecting"; renderAll(); drawWaveFrame(0); }
+  }
+}
+
+async function probeInitialRuntime() {
+  if (location.hostname === "t3-page.localhost" || location.protocol === "file:") {
+    app.mode = "auth_required"; renderAll(); return;
+  }
+  try {
+    const probe = await postUbus({ jsonrpc: "2.0", id: app.rpcId++, method: "call", params: [app.sid || "00000000000000000000000000000000", "system", "board", {}] }, 2200);
+    if (probe && (probe.result || probe.error)) {
+      if (app.sid || app.password) {
+        app.mode = "live"; await pollOnce(false);
+        if (app.mode === "live") { refreshMihomoProxies(); loadSMS(false); loadAddons(); }
+      } else { app.mode = "auth_required"; renderAll(); openModal("modal-connect"); }
+      return;
+    }
+  } catch (_) {}
+  app.mode = "reconnecting"; renderAll(); drawWaveFrame(0);
+}
+
+function hydrateAppleTouchIcon() {
+  try {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180"><rect width="180" height="180" rx="40" fill="#131926"/><rect x="34" y="34" width="112" height="112" rx="18" fill="#f7f6f2"/><rect x="40" y="40" width="100" height="25" rx="8" fill="#111318"/><circle cx="56" cy="52" r="5" fill="#fbbf24"/><circle cx="72" cy="52" r="5" fill="#a855f7"/><rect x="116" y="45" width="19" height="15" rx="4" fill="#dc2626"/><rect x="146" y="75" width="5" height="24" rx="2.5" fill="#dc2626"/><rect x="81" y="96" width="18" height="18" rx="4" fill="#757880"/></svg>`;
+    const img = new Image();
+    img.onload = () => { const c = document.createElement("canvas"); c.width = 180; c.height = 180; c.getContext("2d").drawImage(img, 0, 0); $("apple-touch-icon").href = c.toDataURL("image/png"); };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  } catch (_) {}
+}
+
+function bindEvents() {
+  const goTab = (tab) => {
+    app.activeTab = tab;
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (tab === "proxy" && app.mode === "live") refreshMihomoProxies();
+    if (tab === "network" && app.netSubTab === "sms" && app.mode === "live") loadSMS(false);
+    if (tab === "device" && app.mode === "live") loadAddons();
+  };
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => btn.addEventListener("click", () => goTab(btn.dataset.tab)));
+  document.querySelectorAll("[data-close]").forEach((btn) => btn.addEventListener("click", () => closeModal(btn.dataset.close)));
+  document.querySelectorAll(".modal-overlay").forEach((ov) => ov.addEventListener("click", (e) => { if (e.target === ov) ov.classList.remove("open"); }));
+
+  // Network sub-tabs (5G & Repeater | SMS)
+  $("net-sub-tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-netsub]"); if (!b) return;
+    app.netSubTab = b.dataset.netsub;
+    document.querySelectorAll("#net-sub-tabs .sub-tab").forEach((x) => x.classList.toggle("active", x.dataset.netsub === app.netSubTab));
+    $("net-panel-wan").classList.toggle("hidden", app.netSubTab !== "wan");
+    $("net-panel-sms").classList.toggle("hidden", app.netSubTab !== "sms");
+    if (app.netSubTab === "sms" && app.mode === "live") loadSMS(false);
+  });
+
+  // Import modal sub-tabs (URL | Local YAML)
+  $("import-sub-tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-impsub]"); if (!b) return;
+    const sub = b.dataset.impsub;
+    document.querySelectorAll("#import-sub-tabs .sub-tab").forEach((x) => x.classList.toggle("active", x.dataset.impsub === sub));
+    $("imp-panel-url").classList.toggle("hidden", sub !== "url");
+    $("imp-panel-yaml").classList.toggle("hidden", sub !== "yaml");
+  });
+
+  const openConnect = () => {
+    $("inp-host").value = app.host; $("inp-user").value = app.username; $("inp-pass").value = app.password; $("chk-remember").checked = app.rememberPass;
+    openModal("modal-connect");
+  };
+  $("btn-header-title").addEventListener("click", openConnect);
+  $("btn-open-connect").addEventListener("click", openConnect);
+  $("btn-top-qr").addEventListener("click", showHotspotQR);
+  $("context-banner").addEventListener("click", () => openConnect());
+
+  $("btn-theme").addEventListener("click", () => { app.theme = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"; savePrefs(); applyTheme(); });
+  $("btn-refresh").addEventListener("click", async () => {
+    if (app.mode === "auth_required" || app.mode === "connecting") { openConnect(); return; }
+    await pollOnce(false);
+    if (app.mode === "live") { refreshMihomoProxies(); showToast("已刷新实时状态", "ok"); }
+  });
+
+  const waveStage = $("wave-stage");
+  waveStage.addEventListener("pointermove", (e) => { const r = waveStage.getBoundingClientRect(); app.waveFocusX = (e.clientX - r.left) / Math.max(1, r.width); app.waveFocusY = 1; });
+  waveStage.addEventListener("pointerleave", () => { app.waveFocusY = 0; });
+
+  $("btn-do-login").addEventListener("click", async () => {
+    app.host = $("inp-host").value.trim(); app.username = $("inp-user").value.trim() || "root";
+    app.password = $("inp-pass").value; app.rememberPass = $("chk-remember").checked; app.sid = null; app.luciAuthed = false; savePrefs();
+    const btn = $("btn-do-login"); btn.disabled = true; btn.textContent = "正在登录...";
+    try {
+      await ubusLogin(5000); app.mode = "live"; app.failStreak = 0;
+      await fetchLiveSnapshot(false); closeModal("modal-connect"); renderAll(); drawWaveFrame(0);
+      refreshMihomoProxies(); loadSMS(false); loadAddons(); showToast("已成功直连路由器", "ok");
+    } catch (e) { showToast(e.message || "登录失败，请检查地址与密码", "err"); }
+    finally { btn.disabled = false; btn.textContent = "登录并直连路由器"; }
+  });
+
+  // Overview 2x2 Primary Bento Grid
+  $("tile-proxy").addEventListener("click", toggleOpenClash);
+  $("tile-nodes").addEventListener("click", () => goTab("proxy"));
+  $("tile-subs").addEventListener("click", () => openModal("modal-import"));
+  $("tile-net").addEventListener("click", () => goTab("network"));
+  $("bar-chart").addEventListener("click", (e) => { const col = e.target.closest("[data-bar-gb]"); if (col) showToast(`${col.dataset.barLbl}流量：${col.dataset.barGb} GB`); });
+
+  // Proxy Tab Events
+  $("sw-oc-main").addEventListener("click", toggleOpenClash);
+  $("proxy-mode-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-pmode]"); if (b) setProxyMode(b.dataset.pmode); });
+  $("btn-open-import").addEventListener("click", () => openModal("modal-import"));
+  $("btn-add-sub-2").addEventListener("click", () => openModal("modal-import"));
+  $("btn-test-group").addEventListener("click", testActiveGroupDelay);
+  $("btn-open-metacube").addEventListener("click", () => {
+    window.open(`${mihomoOrigin()}/ui/metacubexd`, "_blank");
+  });
+  $("btn-oc-restart").addEventListener("click", async () => {
+    if (!requireLive()) return;
+    try {
+      await ensureLuCISession();
+      await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/action`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ action: "restart" }),
+      });
+      showToast("已下发重启 OpenClash 指令", "ok");
+      setTimeout(refreshMihomoProxies, 3000);
+    } catch (e) { showToast("重启失败：" + e.message, "err"); }
+  });
+
+  $("proxy-group-pills").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pgroup]"); if (!b) return;
+    app.selectedGroup = b.dataset.pgroup; renderAll();
+  });
+  $("test-target-pills").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-test-target]"); if (!b) return;
+    app.testTargetId = b.dataset.testTarget; renderProxyUI();
+  });
+  $("proxy-node-grid").addEventListener("click", (e) => {
+    const ping = e.target.closest("[data-ping-node]");
+    if (ping) { e.stopPropagation(); pingSingleNode(ping.dataset.pingNode); return; }
+    const card = e.target.closest("[data-select-node]");
+    if (card) selectNode(app.selectedGroup, card.dataset.selectNode);
+  });
+
+  // Subscriptions list actions
+  $("sub-list").addEventListener("click", async (e) => {
+    const upd = e.target.closest("[data-upd-sub]");
+    if (upd) {
+      try { await triggerSubUpdate(upd.dataset.updSub); showToast(`已触发更新「${upd.dataset.updSub}」`, "ok"); setTimeout(refreshMihomoProxies, 3000); } catch (err) { showToast(err.message, "err"); }
+      return;
+    }
+    const del = e.target.closest("[data-del-sub]");
+    if (del) {
+      const sec = del.dataset.delSub;
+      askConfirm("删除该条规则源？", "删除后不会再自动拉取更新（已保存在机内的配置文件不受影响）。", async () => {
+        if (!requireLive()) return;
+        try {
+          await ubusCall("uci", "delete", { config: "openclash", section: sec });
+          await ubusCall("uci", "commit", { config: "openclash" });
+          app.snap.subscriptions = app.snap.subscriptions.filter((x) => x.sectionId !== sec);
+          renderAll(); showToast("规则源已删除", "ok");
+        } catch (err) { showToast(err.message, "err"); }
+      });
+    }
+  });
+
+  // Import modal actions
+  $("btn-save-sub-url").addEventListener("click", saveSubscriptionURL);
+  $("btn-pick-yaml").addEventListener("click", () => $("file-yaml").click());
+  $("file-yaml").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    $("inp-yaml-name").value = f.name.replace(/\.(yaml|yml)$/i, "");
+    $("inp-yaml-text").value = await f.text();
+    showToast(`已载入本地文件 ${f.name}`, "ok");
+    e.target.value = "";
+  });
+  $("btn-upload-yaml").addEventListener("click", uploadLocalYAML);
+
+  // Dualboot & Red button
+  const handleDualBoot = () => {
+    if (!app.snap.caps.dualBoot) { window.open(`${luciOrigin()}/`, "_blank"); return; }
+    askConfirm("切换到原厂 Android 系统？", "F50 Pro 将重启进入原厂安卓槽位（约 25 秒）。在安卓侧长按机身红键 5 秒可随时切回 OpenWrt。", switchToAndroid);
+  };
+  $("btn-sys-pill").addEventListener("click", handleDualBoot);
+  $("btn-3d-red").addEventListener("click", (e) => { e.stopPropagation(); openModal("modal-red-btn"); });
+  $("f50-3d-prism").addEventListener("click", () => openModal("modal-red-btn"));
+  $("act-red-proxy").addEventListener("click", () => { closeModal("modal-red-btn"); toggleOpenClash(); });
+  $("act-red-sim").addEventListener("click", () => { closeModal("modal-red-btn"); const ids = app.snap.simCards.map((c) => c.cardId); switchSim(ids[(ids.indexOf(app.snap.activeCard) + 1) % ids.length]); });
+  $("act-red-route").addEventListener("click", () => { closeModal("modal-red-btn"); setRouteMode(app.snap.routeMode === "wifi_first" ? "cell_first" : "wifi_first"); });
+  $("act-red-dual").addEventListener("click", () => { closeModal("modal-red-btn"); handleDualBoot(); });
+
+  // QR, SIM, Repeater, SMS, Hotspot, LED, Addons, System
+  $("btn-show-qr-2").addEventListener("click", showHotspotQR);
+  $("btn-toggle-qr-pass").addEventListener("click", () => {
+    app.qrRevealPass = !app.qrRevealPass;
+    const p = app.snap.apPassword || "";
+    $("qr-pass-hint").textContent = p ? (app.qrRevealPass ? `密码：${p}` : "密码：••••••••") : "无密码（开放热点）";
+    $("btn-toggle-qr-pass").textContent = app.qrRevealPass ? "隐藏明文密码" : "显示明文密码";
+  });
+  $("btn-copy-wifi-pass").addEventListener("click", () => { if (!app.snap.apPassword) { showToast("当前热点未设置密码"); return; } copyText(app.snap.apPassword, "Wi-Fi 密码已复制"); });
+
+  $("sim-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-sim-id]"); if (b) switchSim(Number(b.dataset.simId)); });
+  $("btn-probe-sims").addEventListener("click", async () => {
+    if (!requireLive()) return;
+    try { await ubusCall("f50pro-repeater", "probe_sims", {}, { timeoutMs: 12000 }); await pollOnce(false); showToast("4 路 SIM 卡槽探测完成", "ok"); } catch (e) { showToast(e.message, "err"); }
+  });
+  $("btn-reset-modem").addEventListener("click", () => {
+    if (!requireLive()) return;
+    askConfirm("重置 5G 基带模组？", "蜂窝网络会短暂断开约 15 秒并重新搜网，Wi-Fi 热点不受影响。", async () => {
+      try { await ubusCall("mu300dash", "act", { op: "modem-reset", arg: "", slot: "1" }, { timeoutMs: 8000 }); showToast("已下发基带重置指令", "ok"); } catch (e) { showToast(e.message, "err"); }
+    });
+  });
+
+  $("route-mode-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b) setRouteMode(b.dataset.mode); });
+  $("btn-scan-wifi").addEventListener("click", scanWiFiList);
+  $("wifi-scan-list").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-join-wifi]"); if (!b) return;
+    const item = app.scannedWiFi[Number(b.dataset.joinWifi)]; if (!item) return;
+    app.pendingJoinWifi = item;
+    $("rep-join-title").textContent = `中继连接：${item.ssid}`;
+    $("rep-join-meta").textContent = `频段 ${item.band.toUpperCase()} · 信道 ${item.channel} · 信号 ${item.signal} dBm · 加密 ${item.encryption}`;
+    $("inp-rep-key").value = ""; openModal("modal-rep-join");
+  });
+  $("btn-confirm-rep-join").addEventListener("click", async () => {
+    if (!requireLive()) return;
+    const w = app.pendingJoinWifi; if (!w) return;
+    const key = $("inp-rep-key").value; closeModal("modal-rep-join");
+    try {
+      showToast(`正在连接上级 Wi-Fi「${w.ssid}」...`);
+      const res = await ubusCall("f50pro-repeater", "connect", { ssid: w.ssid, key, encryption: w.encryption || "psk2", band: w.band, channel: String(w.channel) }, { timeoutMs: 15000 });
+      if (res && res.ok === 0) throw new Error(res.error || "连接中继失败");
+      showToast("中继已保存并连接", "ok"); setTimeout(() => pollOnce(false), 1800);
+    } catch (e) { showToast(e.message, "err"); }
+  });
+  $("btn-rep-disconnect").addEventListener("click", async () => {
+    if (!requireLive()) return;
+    try { await ubusCall("f50pro-repeater", "disconnect", { ap_band: "5g" }, { timeoutMs: 8000 }); showToast("已断开中继连接", "ok"); setTimeout(() => pollOnce(false), 1200); } catch (e) { showToast(e.message, "err"); }
+  });
+
+  $("btn-sms-sync").addEventListener("click", () => { if (requireLive()) loadSMS(true); });
+  $("btn-sms-compose").addEventListener("click", () => { if (!requireLive()) return; $("inp-sms-num").value = ""; $("inp-sms-text").value = ""; openModal("modal-sms"); });
+  $("btn-confirm-sms").addEventListener("click", async () => {
+    if (!requireLive()) return;
+    const num = $("inp-sms-num").value.trim(), text = $("inp-sms-text").value.trim();
+    if (!num || !text) { showToast("请填写号码与短信内容", "err"); return; }
+    closeModal("modal-sms");
+    try {
+      const res = await ubusCall("mu300dash", "sms_send", { num, text, channel: "cellular", slot: "1" }, { timeoutMs: 10000 });
+      if (res && res.ok === 0) throw new Error(res.error || "发送失败");
+      showToast("短信已发出", "ok"); setTimeout(() => loadSMS(true), 2000);
+    } catch (e) { showToast(e.message, "err"); }
+  });
+  $("sms-list").addEventListener("click", async (e) => {
+    const otpBtn = e.target.closest("[data-copy-otp]"); if (otpBtn) { copyText(otpBtn.dataset.copyOtp, `验证码 ${otpBtn.dataset.copyOtp} 已复制`); return; }
+    const delBtn = e.target.closest("[data-del-sms]"); if (!delBtn || !requireLive()) return;
+    const id = delBtn.dataset.delSms;
+    try { await ubusCall("mu300dash", "sms_delete", { id, sim: "1", slot: "1" }, { timeoutMs: 6000 }); app.sms = app.sms.filter((x) => x.id !== id); renderSMS(); showToast("短信已删除", "ok"); } catch (e) { showToast(e.message, "err"); }
+  });
+
+  $("btn-save-ap").addEventListener("click", () => {
+    if (!requireLive()) return;
+    const ssid = $("inp-ap-ssid").value.trim(), pass = $("inp-ap-pass").value;
+    if (!ssid) { showToast("热点名称不能为空", "err"); return; }
+    if (pass && pass.length < 8) { showToast("WPA2 密码至少需要 8 位字符", "err"); return; }
+    askConfirm("保存新的 Wi-Fi 热点配置？", `热点将更新为「${ssid}」。保存后无线会重启约 5 秒，手机需用新密码重新连入。`, async () => {
+      try {
+        const res = await ubusCall("f50pro-repeater", "ap_config", { ssid, key: pass, encryption: pass ? "psk2" : "none" }, { timeoutMs: 10000 });
+        if (res && res.ok === 0) throw new Error(res.error || "修改失败");
+        app.snap.apSSID = ssid; app.snap.apPassword = pass; renderAll(); showToast("热点已更新，请重新连接新热点", "ok");
+      } catch (e) { showToast(e.message, "err"); }
+    });
+  });
+
+  const handleSw = (e) => {
+    const b = e.target.closest("[data-led-group]"); if (!b) return;
+    if (b.dataset.ledGroup === "wifi") app.ledPickWifi = b.dataset.ledVal;
+    if (b.dataset.ledGroup === "net") app.ledPickNet = b.dataset.ledVal;
+    if (b.dataset.ledGroup === "eff") app.ledPickEff = b.dataset.ledVal;
+    renderLEDSwatches();
+  };
+  $("swatches-wifi").addEventListener("click", handleSw);
+  $("swatches-net").addEventListener("click", handleSw);
+  $("swatches-eff").addEventListener("click", handleSw);
+  $("btn-preview-led").addEventListener("click", () => runPreviewLED(app.ledPickWifi, app.ledPickNet, app.ledPickEff));
+
+  $("btn-load-addons").addEventListener("click", () => { if (requireLive()) loadAddons(); });
+  $("addons-list").addEventListener("click", async (e) => {
+    const sw = e.target.closest("[data-addon-id]"); if (!sw || !requireLive()) return;
+    const id = sw.dataset.addonId, nextOn = sw.dataset.addonOn !== "1";
+    try { const res = await ubusCall("f50pro-addons", nextOn ? "enable" : "disable", { id }, { timeoutMs: 10000 }); if (res && res.ok === 0) throw new Error(res.error || "操作失败"); await loadAddons(); showToast(`模块已${nextOn ? "启用" : "停用"}`, "ok"); } catch (e) { showToast(e.message, "err"); }
+  });
+
+  $("btn-export-pref").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), host: app.host, username: app.username, theme: app.theme, note: "已自动脱敏不含密码与会话令牌" }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "f50pro-web-prefs.json"; a.click(); URL.revokeObjectURL(a.href);
+    showToast("偏好配置已导出（已自动脱敏）", "ok");
+  });
+  $("btn-import-pref").addEventListener("click", () => $("file-import-pref").click());
+  $("file-import-pref").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      if (typeof d.host === "string") app.host = d.host;
+      if (typeof d.username === "string" && d.username) app.username = d.username;
+      if (["light","dark","auto"].includes(d.theme)) app.theme = d.theme;
+      savePrefs(); applyTheme(); showToast("偏好配置导入成功", "ok");
+    } catch (_) { showToast("JSON 格式无效", "err"); }
+    e.target.value = "";
+  });
+
+  $("btn-open-luci").addEventListener("click", () => window.open(`${luciOrigin()}/`, "_blank"));
+  $("btn-toggle-ap-pass").addEventListener("click", () => {
+    const inp = $("inp-ap-pass"), btn = $("btn-toggle-ap-pass");
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    btn.textContent = show ? "隐藏" : "显示";
+  });
+  $("btn-reboot").addEventListener("click", () => { if (!requireLive()) return; askConfirm("重启 OpenWrt 路由？", "设备将重启约 25 秒，期间 Wi-Fi 会短暂断开，重启完成后页面自动重连。", rebootDevice); });
+  $("btn-switch-android").addEventListener("click", handleDualBoot);
+  $("btn-confirm-yes").addEventListener("click", () => { const fn = app.confirmAction; app.confirmAction = null; closeModal("modal-confirm"); if (typeof fn === "function") fn(); });
+}
+
+/* ---------- Boot ---------- */
+loadPrefs();
+applyTheme();
+renderLEDSwatches();
+bindEvents();
+probeInitialRuntime();
+startWaveLoop();
+
+setInterval(() => { app.blinkTick = (app.blinkTick + 1) % 10000; renderBlinkFrame(); }, 250);
+setInterval(() => { pollOnce(true); }, 2200);
+</script>
+</body>
+</html>

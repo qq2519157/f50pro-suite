@@ -1,0 +1,24 @@
+{
+  "name": "F50 Pro 控制台",
+  "short_name": "F50 Pro",
+  "description": "中兴 F50 Pro OpenWrt 双系统便携随身软路由网页控制台",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6fa",
+  "theme_color": "#eaf2ff",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
