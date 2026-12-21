@@ -739,6 +739,58 @@ actor F50ProAPIClient {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // MARK: - Tailscale (ubus `tailscale` from luci-app-tailscale-community)
+
+    /// `tailscale.get_status` → { status: "running"|"logout"|"stopped"|"", version, TUNMode, health[], ipv4, ipv6,
+    /// domain_name, peers: { <id>: { ip, hostname, ostype, online, linkadress, lastseen, exit_node, exit_node_option, tx, rx } } }
+    func fetchTailscaleStatus() async throws -> TailscaleStatus {
+        let res = try await ubusCall(object: "tailscale", method: "get_status", params: [:])
+        var st = TailscaleStatus(checked: true, available: true)
+        st.backendState = (res["status"] as? String ?? "").lowercased()
+        st.version = res["version"] as? String ?? ""
+        st.tun = (res["TUNMode"] as? Bool) ?? true
+        let running = st.backendState == "running"
+        let ip4 = res["ipv4"] as? String ?? ""
+        st.ipv4 = running && ip4 != "No IP assigned" ? ip4 : ""
+        st.ipv6 = running ? ((res["ipv6"] as? String) ?? "") : ""
+        st.tailnet = running ? ((res["domain_name"] as? String) ?? "") : ""
+        st.health = (res["health"] as? [Any])?.map { "\($0)" }.filter { !$0.isEmpty } ?? []
+        let rawPeers = res["peers"] as? [String: Any] ?? [:]
+        st.peers = rawPeers.values.compactMap { raw -> TailscalePeer? in
+            guard let p = raw as? [String: Any] else { return nil }
+            let ips = ((p["ip"] as? String) ?? "").replacingOccurrences(of: "<br>", with: ", ").replacingOccurrences(of: "<br/>", with: ", ")
+            return TailscalePeer(
+                id: (p["hostname"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? ips,
+                name: (p["hostname"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "未命名节点",
+                ips: ips,
+                online: (p["online"] as? Bool) ?? false,
+                link: (p["linkadress"] as? String) ?? "",
+                os: (p["ostype"] as? String) ?? "",
+                isExitNode: (p["exit_node"] as? Bool) ?? false,
+                canBeExitNode: (p["exit_node_option"] as? Bool) ?? false,
+                lastSeen: (p["lastseen"] as? String) ?? "",
+                rxBytes: intVal(p["rx"]),
+                txBytes: intVal(p["tx"])
+            )
+        }.sorted { ($0.online ? 0 : 1, $0.name) < ($1.online ? 0 : 1, $1.name) }
+        if let cfg = try? await ubusCall(object: "tailscale", method: "get_settings", params: [:]) {
+            if let routes = cfg["advertise_routes"] as? [Any] { st.advertisedRoutes = routes.map { "\($0)" } }
+            st.exitNode = (cfg["exit_node"] as? String) ?? ""
+        }
+        return st
+    }
+
+    /// Runs `tailscale login` on the device (via `tailscale.do_login`) and returns the authorization URL.
+    func startTailscaleLogin() async throws -> String {
+        let res = try await ubusCall(object: "tailscale", method: "do_login", params: ["form_data": [String: Any]()])
+        if let url = res["url"] as? String, !url.isEmpty { return url }
+        throw F50APIError.rpcFailure(code: 0, message: res["error"] as? String ?? "未获取到授权链接")
+    }
+
+    func logoutTailscale() async throws {
+        _ = try await ubusCall(object: "tailscale", method: "do_logout", params: [:])
+    }
+
     func syncSMS(slot: String = "1") async throws {
         _ = try await ubusCall(object: "mu300dash", method: "sms_sync", params: ["slot": slot])
     }

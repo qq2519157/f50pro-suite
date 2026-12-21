@@ -89,6 +89,13 @@ final class F50Store {
     /// Message ids whose full body is currently being fetched via `mu300dash.sms_show`.
     var smsBodyLoading: Set<String> = []
 
+    // MARK: - Tailscale
+    var tailscale = TailscaleStatus()
+    var isLoadingTailscale: Bool = false
+    var isTailscaleBusy: Bool = false
+    /// Authorization URL returned by `tailscale.do_login` while the node is logged out.
+    var tailscaleLoginURL: String = ""
+
     // MARK: - Busy & Feedback State
     var isTogglingProxy: Bool = false
     var isRunningAction: Bool = false
@@ -292,6 +299,58 @@ final class F50Store {
         if connectionState == .connected {
             if tab == .proxy { Task { await refreshProxies() } }
             if tab == .sms { Task { await refreshSMS() } }
+            if tab == .tailscale { Task { await refreshTailscale() } }
+        }
+    }
+
+    // MARK: - Tailscale
+
+    func refreshTailscale() async {
+        guard connectionState == .connected, !isLoadingTailscale else { return }
+        isLoadingTailscale = true
+        defer { isLoadingTailscale = false }
+        do {
+            tailscale = try await api.fetchTailscaleStatus()
+            if tailscale.isLoggedIn { tailscaleLoginURL = "" }
+        } catch {
+            let msg = error.localizedDescription
+            if msg.localizedCaseInsensitiveContains("not found") || msg.localizedCaseInsensitiveContains("method")
+                || msg.localizedCaseInsensitiveContains("no object") {
+                tailscale = TailscaleStatus(checked: true, available: false)
+            } else {
+                tailscale.error = msg
+            }
+        }
+    }
+
+    /// Asks the router to start `tailscale login`; the returned URL must be opened in Safari.
+    func startTailscaleLogin() async {
+        guard connectionState == .connected, !isTailscaleBusy else { return }
+        isTailscaleBusy = true
+        defer { isTailscaleBusy = false }
+        hapticImpactTrigger += 1
+        do {
+            let url = try await api.startTailscaleLogin()
+            tailscaleLoginURL = url
+            tailscale.backendState = "logout"
+            showToast("已获取授权链接，请在 Safari 打开完成登录", isError: false)
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func logoutTailscale() async {
+        guard connectionState == .connected, !isTailscaleBusy else { return }
+        isTailscaleBusy = true
+        defer { isTailscaleBusy = false }
+        do {
+            try await api.logoutTailscale()
+            tailscaleLoginURL = ""
+            hapticSuccessTrigger += 1
+            showToast("已退出 Tailscale 登录")
+            await refreshTailscale()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
         }
     }
 

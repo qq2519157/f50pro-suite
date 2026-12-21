@@ -7,6 +7,7 @@ enum ProTab: String, GlassTabMode, Hashable {
     case overview
     case proxy
     case network
+    case tailscale
     case sms
     case system
 
@@ -17,6 +18,7 @@ enum ProTab: String, GlassTabMode, Hashable {
         case .overview: return "antenna.radiowaves.left.and.right"
         case .proxy:    return "shield.lefthalf.filled"
         case .network:  return "wifi"
+        case .tailscale: return "point.3.connected.trianglepath.dotted"
         case .sms:      return "message.fill"
         case .system:   return "switch.2"
         }
@@ -27,8 +29,56 @@ enum ProTab: String, GlassTabMode, Hashable {
         case .overview: return "总览"
         case .proxy:    return "代理"
         case .network:  return "网络"
+        case .tailscale: return "组网"
         case .sms:      return "短信"
         case .system:   return "系统"
+        }
+    }
+}
+
+// MARK: - Tailscale (luci-app-tailscale-community ubus object `tailscale`)
+
+struct TailscalePeer: Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let ips: String
+    let online: Bool
+    /// Direct endpoint when connected directly, otherwise the DERP relay region.
+    let link: String
+    let os: String
+    let isExitNode: Bool
+    let canBeExitNode: Bool
+    let lastSeen: String
+    let rxBytes: Int
+    let txBytes: Int
+}
+
+struct TailscaleStatus: Equatable, Sendable {
+    var checked: Bool = false
+    /// `false` when the `tailscale` ubus object is absent (package not installed on the router).
+    var available: Bool = false
+    /// Raw luci-app status: "running" | "logout" | "stopped" | "".
+    var backendState: String = ""
+    var version: String = ""
+    var tun: Bool = true
+    var ipv4: String = ""
+    var ipv6: String = ""
+    var tailnet: String = ""
+    var peers: [TailscalePeer] = []
+    var health: [String] = []
+    var advertisedRoutes: [String] = []
+    var exitNode: String = ""
+    var error: String = ""
+
+    var isLoggedIn: Bool { backendState == "running" }
+    var needsLogin: Bool { backendState == "logout" }
+    var statusLabel: String {
+        if !checked { return "检测中" }
+        if !available { return "未安装" }
+        switch backendState {
+        case "running": return "已接入 Tailnet"
+        case "logout": return "待授权登录"
+        default: return "未运行 / 已停止"
         }
     }
 }

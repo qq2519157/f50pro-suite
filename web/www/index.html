@@ -2822,7 +2822,7 @@ function renderTailscale() {
   $("btn-ts-login").disabled = t.busy; $("btn-ts-login").textContent = t.busy ? "正在获取授权链接..." : "登录 / 绑定账号";
   const box = $("ts-login-box"); box.classList.toggle("hidden", !(t.loginUrl && !loggedIn));
   $("ts-login-url").textContent = t.loginUrl || "";
-  $("btn-ts-open-login").onclick = () => { if (t.loginUrl) window.open(t.loginUrl, "_blank", "noopener"); };
+  $("btn-ts-open-login").onclick = () => { if (t.loginUrl) openExternal(t.loginUrl); };
 }
 
 async function tsLogin() {
@@ -2851,6 +2851,15 @@ function tsShowLoginQR() {
   const url = app.ts.loginUrl; if (!url) return;
   try { $("qr-img").src = window.makeQRDataURL(url, 8, 3); openModal("modal-qr"); showToast("用已登录 Tailscale 账号的手机扫码打开授权页", "ok"); }
   catch (e) { showToast("二维码生成失败：" + e.message, "err"); }
+}
+
+// Open an external https URL: inside the Android WebView shell use the native bridge (system browser);
+// otherwise a new tab, falling back to same-tab navigation when pop-ups are blocked (iOS WKWebView).
+function openExternal(url) {
+  if (!url) return;
+  try { if (window.F50Native && typeof window.F50Native.openExternalUrl === "function") { window.F50Native.openExternalUrl(url); return; } } catch (_) {}
+  const w = window.open(url, "_blank", "noopener");
+  if (!w) { try { location.href = url; } catch (_) {} }
 }
 
 
@@ -3121,7 +3130,7 @@ function bindEvents() {
   $("btn-ts-logout").addEventListener("click", tsLogout);
   $("btn-ts-copy-ip").addEventListener("click", () => { if (app.ts.ip4) copyText(app.ts.ip4, `Tailscale IP ${app.ts.ip4} 已复制`); else showToast("尚未接入 Tailnet"); });
   $("btn-ts-qr").addEventListener("click", tsShowLoginQR);
-  $("btn-ts-luci").addEventListener("click", () => { window.open(`${location.origin}/cgi-bin/luci/admin/services/tailscale`, "_blank", "noopener"); });
+  $("btn-ts-luci").addEventListener("click", () => openExternal(`${location.origin}/cgi-bin/luci/admin/services/tailscale`));
   $("wifi-scan-list").addEventListener("click", (e) => {
     const b = e.target.closest("[data-join-wifi]"); if (!b) return;
     const item = app.scannedWiFi[Number(b.dataset.joinWifi)]; if (!item) return;

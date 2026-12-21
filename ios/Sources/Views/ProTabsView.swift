@@ -14,6 +14,8 @@ struct ProWorkspaceView: View {
                 ProProxyTab(store: store)
             case .network:
                 ProNetworkTab(store: store)
+            case .tailscale:
+                ProTailscaleTab(store: store)
             case .sms:
                 ProSMSTab(store: store)
             case .system:
@@ -912,6 +914,233 @@ private struct SMSDetailView: View {
             if let msg = message, msg.fullBody == nil {
                 await store.loadSMSBody(for: msg)
             }
+        }
+    }
+}
+
+// MARK: - Tab 3.5: 组网 (Tailscale status, peers, login/logout)
+
+struct ProTailscaleTab: View {
+    @Bindable var store: F50Store
+    @Environment(\.openURL) private var openURL
+    @State private var confirmLogout = false
+
+    private var ts: TailscaleStatus { store.tailscale }
+
+    private func byteString(_ n: Int) -> String {
+        let v = Double(n)
+        if v < 1024 { return "\(n) B" }
+        if v < 1_048_576 { return String(format: "%.1f KB", v / 1024) }
+        if v < 1_073_741_824 { return String(format: "%.1f MB", v / 1_048_576) }
+        return String(format: "%.2f GB", v / 1_073_741_824)
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tailscale 组网")
+                            .font(.headline.weight(.bold))
+                        Text("远程直达路由器与家庭网段，与 OpenClash 分流互不干扰")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        Task { await store.refreshTailscale() }
+                    } label: {
+                        if store.isLoadingTailscale { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                    }
+                    .nativeGlassButton()
+                    .disabled(store.isLoadingTailscale)
+                }
+                .padding(14)
+                .liquidGlassRounded(20)
+
+                if ts.checked && !ts.available {
+                    VStack(spacing: 10) {
+                        Image(systemName: "point.3.connected.trianglepath.dotted")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("路由器未安装 Tailscale 组件")
+                            .font(.headline.weight(.bold))
+                        Text("需在 OpenWrt 上安装 tailscale 与 luci-app-tailscale-community（SSH：apk add tailscale luci-app-tailscale-community），并启用 /etc/init.d/tailscale。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(24)
+                    .frame(maxWidth: .infinity)
+                    .liquidGlassRounded(22)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Label(ts.statusLabel, systemImage: ts.isLoggedIn ? "checkmark.circle.fill" : (ts.needsLogin ? "person.crop.circle.badge.questionmark" : "circle.dashed"))
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            if !ts.version.isEmpty {
+                                Text(ts.version.replacingOccurrences(of: "-2 (OpenWrt)", with: ""))
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(12)
+                        .liquidGlassRounded(16)
+
+                        if ts.isLoggedIn {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("本机 Tailscale IPv4").font(.caption).foregroundStyle(.secondary)
+                                HStack {
+                                    Text(ts.ipv4.isEmpty ? "-" : ts.ipv4)
+                                        .font(.title3.weight(.bold).monospaced())
+                                    Spacer()
+                                    if !ts.ipv4.isEmpty {
+                                        Button {
+                                            UIPasteboard.general.string = ts.ipv4
+                                            store.hapticSuccessTrigger += 1
+                                            store.showToast("Tailscale IP 已复制")
+                                        } label: { Image(systemName: "doc.on.doc") }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                if !ts.ipv6.isEmpty { Text(ts.ipv6).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
+                                if !ts.tailnet.isEmpty { Text("Tailnet：\(ts.tailnet)").font(.caption).foregroundStyle(.secondary) }
+                            }
+                            .padding(14)
+                            .liquidGlassRounded(18)
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("子网路由 / 出口节点").font(.caption).foregroundStyle(.secondary)
+                                Text(ts.advertisedRoutes.isEmpty ? "未广播子网路由" : ts.advertisedRoutes.joined(separator: ", "))
+                                    .font(.subheadline.monospaced())
+                                if !ts.exitNode.isEmpty { Text("使用出口节点：\(ts.exitNode)").font(.caption) }
+                            }
+                            .padding(14)
+                            .liquidGlassRounded(18)
+                        } else if ts.needsLogin {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("需要授权登录").font(.subheadline.weight(.bold))
+                                Text("点击下方按钮获取授权链接，在 Safari 中用已登录 Tailscale 账号的浏览器打开；完成后回到此处下拉刷新。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if !store.tailscaleLoginURL.isEmpty {
+                                    Text(store.tailscaleLoginURL)
+                                        .font(.caption.monospaced())
+                                        .textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Button {
+                                        if let url = URL(string: store.tailscaleLoginURL) { openURL(url) }
+                                    } label: {
+                                        Label("在 Safari 打开授权页", systemImage: "safari")
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                    .nativeGlassButton(prominent: true)
+                                }
+                                Button {
+                                    Task { await store.startTailscaleLogin() }
+                                } label: {
+                                    if store.isTailscaleBusy { ProgressView().frame(maxWidth: .infinity) }
+                                    else { Label(store.tailscaleLoginURL.isEmpty ? "登录 / 绑定账号" : "重新获取授权链接", systemImage: "person.badge.key").frame(maxWidth: .infinity) }
+                                }
+                                .nativeGlassButton(prominent: store.tailscaleLoginURL.isEmpty)
+                                .disabled(store.isTailscaleBusy)
+                            }
+                            .padding(14)
+                            .liquidGlassRounded(18)
+                        } else {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("未运行 / 已停止").font(.subheadline.weight(.bold))
+                                Text("请在路由器上启用 tailscale 服务（/etc/init.d/tailscale enable && start），然后刷新。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(14)
+                            .liquidGlassRounded(18)
+                        }
+
+                        if !ts.health.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(ts.health, id: \.self) { h in
+                                    Label(h, systemImage: "exclamationmark.triangle")
+                                        .font(.caption2)
+                                        .foregroundStyle(.orange)
+                                }
+                            }
+                            .padding(12)
+                            .liquidGlassRounded(16)
+                        }
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Tailnet 节点\(ts.peers.isEmpty ? "" : "（\(ts.peers.filter(\.online).count)/\(ts.peers.count) 在线）")")
+                                .font(.subheadline.weight(.semibold))
+                            if ts.peers.isEmpty {
+                                Text(ts.isLoggedIn ? "Tailnet 中暂无其他节点" : "登录后将显示你的全部节点")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            ForEach(ts.peers) { p in
+                                HStack(spacing: 10) {
+                                    Circle()
+                                        .fill(p.online ? Color.green : Color.secondary.opacity(0.4))
+                                        .frame(width: 9, height: 9)
+                                        .shadow(color: p.online ? .green.opacity(0.6) : .clear, radius: p.online ? 5 : 0)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                            if p.isExitNode { Text("出口节点").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2).background(Color.blue.opacity(0.15), in: Capsule()).foregroundStyle(.blue) }
+                                            else if p.canBeExitNode { Text("可作出口").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2).background(Color.secondary.opacity(0.12), in: Capsule()) }
+                                        }
+                                        Text([p.ips.isEmpty ? nil : p.ips, p.os.isEmpty ? nil : p.os,
+                                              p.online ? (p.link.isEmpty ? nil : p.link) : (p.lastSeen.isEmpty ? nil : "上次 \(p.lastSeen.replacingOccurrences(of: "T", with: " ").prefix(16))")]
+                                            .compactMap { $0 }.joined(separator: " · "))
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if p.online {
+                                        Text("↓\(byteString(p.rxBytes)) ↑\(byteString(p.txBytes))")
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(10)
+                                .liquidGlassRounded(14)
+                            }
+                        }
+                        .padding(14)
+                        .liquidGlassRounded(18)
+
+                        HStack(spacing: 10) {
+                            Button {
+                                if let url = URL(string: "http://192.168.77.1/cgi-bin/luci/admin/services/tailscale") { openURL(url) }
+                            } label: {
+                                Label("LuCI 高级设置", systemImage: "gearshape")
+                            }
+                            .nativeGlassButton()
+                            if ts.isLoggedIn {
+                                Button(role: .destructive) {
+                                    confirmLogout = true
+                                } label: {
+                                    if store.isTailscaleBusy { ProgressView() } else { Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right") }
+                                }
+                                .nativeGlassButton()
+                                .disabled(store.isTailscaleBusy)
+                            }
+                        }
+                    }
+                }
+
+                Spacer().frame(height: 86)
+            }
+            .padding(.horizontal, 16)
+        }
+        .refreshable { await store.refreshTailscale() }
+        .task { await store.refreshTailscale() }
+        .confirmationDialog("退出 Tailscale 登录？本机将从 Tailnet 中移除，子网路由也会失效。", isPresented: $confirmLogout, titleVisibility: .visible) {
+            Button("退出登录", role: .destructive) { Task { await store.logoutTailscale() } }
+            Button("取消", role: .cancel) {}
         }
     }
 }
