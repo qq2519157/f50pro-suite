@@ -33,7 +33,7 @@
 | :--- | :--- | :--- |
 | **机内 3D 网页控制台（HTML）** | [`web/`](./web/README.md) | 零依赖单文件 `www/index.html` + PWA 图标清单 + macOS/Linux/Windows 3 秒一键部署与无损卸载脚本（fork 新增：Tailscale 组网卡片、「已记忆上级 Wi-Fi」区块、连接弹窗「同时记住」） |
 | **iOS 原生液态玻璃 App** | [`ios/`](./ios) | SwiftUI 原生 Liquid Glass 客户端（`v1.6.0`，零第三方依赖，公开版不含个人描述文件；fork 新增：「组网」Tailscale 页签、「网络」页已记忆 Wi-Fi 卡片，短信列表按当前固件字段修复） |
-| **Android 3D 原生伴侣 App** | [`android/`](./android) | 与机内 3D 控制台视觉同步的新版 Android 客户端（`v1.7.0`，约 877 KB 免 GMS，内置零跨域本地代理、相机/相册扫码配对、手机 5G 离线暂存订阅与离线 3D 演示） |
+| **Android 3D 原生伴侣 App** | [`android/`](./android) | 与机内 3D 控制台视觉同步的新版 Android 客户端（fork `v1.7.1`，约 877 KB 免 GMS，内置零跨域本地代理、相机/相册扫码配对、手机 5G 离线暂存订阅与离线 3D 演示；fork 补上 WebView 的 `confirm()/alert()` 处理，否则二次确认类操作在安卓上静默无效） |
 | **5G + OpenClash 网络避坑脚本** | [`scripts/`](./scripts) | 实机验证 5 项调优：封堵 LAN IPv6 泄露、双端 AAAA 过滤、大陆 IP 绕过降发热、国内 DNS 防死锁与过滤 `0.0.0.0` 假节点、自动备份与 `--rollback` 回滚 |
 | **多组上级 Wi-Fi 档案 + 自动选网** | [`scripts/wifi-profiles/`](./scripts/wifi-profiles/README.md) | 家里 / 公司各记一组上级 Wi-Fi，当前 Wi-Fi 消失后约 20～60 秒自动切到信号最好的已记忆网络，都没有就走 5G；路由器守护 + LuCI「Wi-Fi 与中继 → 已记忆 Wi-Fi」页面，ubus 对象 `f50pro-wifi-profiles`，3D 控制台 / iOS / Android 内置同款卡片；刻意只在上游守护判定掉线后动作、120 秒冷却、失败退避，不打架 |
 | **Apple / iCloud 直连修复** | [`scripts/openclash-apple-direct.sh`](./scripts/openclash-apple-direct.sh) | iPhone 连热点提示「无互联网连接」并自动掉回 5G、推送收不到？一键让 Apple 域名绕过 fake-ip 并直连（`--check` 只读体检 / `--rollback` 回滚） |

@@ -2,6 +2,7 @@ package ing.yushu.f50pro
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -12,6 +13,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ValueCallback
+import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -160,6 +162,39 @@ class MainActivity : ComponentActivity() {
             }
 
             webChromeClient = object : WebChromeClient() {
+                // Without these the WebView answers every JS dialog with "cancel": window.confirm()
+                // returns false and alert() is swallowed, so the console's confirmations (switch to
+                // an out-of-range profile, forget a profile, single-uplink route modes, Tailscale
+                // logout) would silently do nothing on Android.
+                override fun onJsConfirm(
+                    webView: WebView?,
+                    url: String?,
+                    message: String?,
+                    result: JsResult
+                ): Boolean {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage(message)
+                        .setPositiveButton("确定") { _, _ -> result.confirm() }
+                        .setNegativeButton("取消") { _, _ -> result.cancel() }
+                        .setOnCancelListener { result.cancel() }
+                        .show()
+                    return true
+                }
+
+                override fun onJsAlert(
+                    webView: WebView?,
+                    url: String?,
+                    message: String?,
+                    result: JsResult
+                ): Boolean {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage(message)
+                        .setPositiveButton("确定") { _, _ -> result.confirm() }
+                        .setOnCancelListener { result.confirm() }
+                        .show()
+                    return true
+                }
+
                 override fun onShowFileChooser(
                     webView: WebView?,
                     filePathCallback: ValueCallback<Array<Uri>>?,

@@ -4,6 +4,14 @@
 
 <!-- journal:entries -->
 
+## [2026-12-21 20:20] 安卓端同步：WebView 处理 confirm()/alert()，版本升到 v1.7.1 (`fix` · `v1.7.1`)
+
+- **更新内容**：安卓 App 内置的 3D 控制台同步到最新（已记忆 Wi-Fi 档案、切换 / 出口模式二次确认、修改管理密码、Tailscale 卡片），并补上 WebView 的 JS 对话框处理：此前 `WebChromeClient` 只实现了文件选择器，`window.confirm()` 在安卓里**默认返回 false**、「忘记档案」「切换到不在范围的 Wi-Fi」「切到仅 Wi-Fi 中继 / 纯 5G」都静默无效；现在 `onJsConfirm` / `onJsAlert` 弹原生对话框。`versionName` 1.7.0 → 1.7.1，`versionCode` 170 → 171
+- **修改内容**：`MainActivity.kt` 增加 `onJsConfirm` / `onJsAlert`（`android.app.AlertDialog`），`app/build.gradle.kts` 版本号，`assets/web/index.html` 同步
+- **原因与踩坑**：用户要求把当天的改动同步到 Web / 安卓端时发现：Web 控制台当天新增的确认框全部依赖 `confirm()`，而安卓 WebView 没有 `onJsConfirm` 时一律取消，等于安卓上这些功能从来没生效过。`assembleRelease` 在离线模式下因 `lint-gradle:31.7.2` 未缓存而失败，需 `-x lintVitalRelease`
+- **涉及文件**：`android/app/src/main/java/ing/yushu/f50pro/MainActivity.kt`, `android/app/build.gradle.kts`, `android/app/src/main/assets/web/index.html`
+- **验证方式**：`assembleDebug` 与 `assembleRelease -x lintVitalRelease` 构建通过；`aapt` 核对 `versionCode=171 / versionName=1.7.1`；`apksigner verify` 通过；产物内 `assets/web/index.html` 与源码字节一致；DEX 中含 `onJsConfirm` 符号。设备上的 Web 控制台与 LuCI 视图 md5 已与仓库一致（当天早些时候部署）
+
 ## [2026-12-21 19:35] 3D 控制台与 iOS 新增「修改管理密码（root）」 (`feat` · `unreleased`)
 
 - **更新内容**：3D 控制台「设置 → 修改管理密码」（Android 同步）与 iOS「系统」页底部新增同款卡片：输入当前密码 + 两遍新密码，先验证当前密码，再调用 LuCI 自己页面用的 `luci.setPassword`，成功后自动更新控制台 / App 记住的密码，当前会话不中断、不用重新登录。此前 root 密码只能在 LuCI「系统 → 管理权」改
