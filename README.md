@@ -7,6 +7,11 @@
 > **把中兴 F50 Pro（`MU3356` · OpenWrt + Android 双系统）打磨成随身 5G 软路由的完整伴侣套件**：
 > 一套仓库同时包含 **免装 App 的机内 3D HTML 网页控制台（`/www/f50/`）**、**iOS / Android 双端原生液态玻璃 App**、**国内 5G + OpenClash 一键网络避坑脚本**、**离线双码说明书卡片生成器** 与 **AI 分级双系统刷机提示词**。
 
+> **本仓库是 [`yushu-ing/f50pro-suite`](https://github.com/yushu-ing/f50pro-suite) 的社区 fork**，在上游基础上新增（详见 [CHANGELOG](./CHANGELOG.md)）：
+> **多组上级 Wi-Fi 档案 + 自动选网**（路由器守护 · LuCI 页面 · 3D 控制台 / iOS 同款界面，家里 / 公司各记一组，掉线自动切换）、
+> **Tailscale 组网卡片与 iOS「组网」页签**、**iOS 短信列表修复**，以及 **Apple / iCloud 直连修复脚本**（解决 iPhone 连热点提示「无互联网连接」并自动掉回 5G）。
+> 上游版权与 GPL-3.0 协议保持不变。
+
 <p align="center">
   <img src="docs/images/app-web-showcase.png" alt="中兴 F50 Pro 原生 App 与机内 3D HTML 网页控制台" width="820" />
 </p>
@@ -26,10 +31,12 @@
 
 | 模块 | 路径 | 说明 |
 | :--- | :--- | :--- |
-| **机内 3D 网页控制台（HTML）** | [`web/`](./web/README.md) | 零依赖单文件 `www/index.html` + PWA 图标清单 + macOS/Linux/Windows 3 秒一键部署与无损卸载脚本 |
-| **iOS 原生液态玻璃 App** | [`ios/`](./ios) | SwiftUI 原生 Liquid Glass 客户端（`v1.6.0`，零第三方依赖，公开版不含个人描述文件） |
+| **机内 3D 网页控制台（HTML）** | [`web/`](./web/README.md) | 零依赖单文件 `www/index.html` + PWA 图标清单 + macOS/Linux/Windows 3 秒一键部署与无损卸载脚本（fork 新增：Tailscale 组网卡片、「已记忆上级 Wi-Fi」区块、连接弹窗「同时记住」） |
+| **iOS 原生液态玻璃 App** | [`ios/`](./ios) | SwiftUI 原生 Liquid Glass 客户端（`v1.6.0`，零第三方依赖，公开版不含个人描述文件；fork 新增：「组网」Tailscale 页签、「网络」页已记忆 Wi-Fi 卡片，短信列表按当前固件字段修复） |
 | **Android 3D 原生伴侣 App** | [`android/`](./android) | 与机内 3D 控制台视觉同步的新版 Android 客户端（`v1.7.0`，约 877 KB 免 GMS，内置零跨域本地代理、相机/相册扫码配对、手机 5G 离线暂存订阅与离线 3D 演示） |
 | **5G + OpenClash 网络避坑脚本** | [`scripts/`](./scripts) | 实机验证 5 项调优：封堵 LAN IPv6 泄露、双端 AAAA 过滤、大陆 IP 绕过降发热、国内 DNS 防死锁与过滤 `0.0.0.0` 假节点、自动备份与 `--rollback` 回滚 |
+| **多组上级 Wi-Fi 档案 + 自动选网** | [`scripts/wifi-profiles/`](./scripts/wifi-profiles/README.md) | 家里 / 公司各记一组上级 Wi-Fi，当前 Wi-Fi 消失后约 20～60 秒自动切到信号最好的已记忆网络，都没有就走 5G；路由器守护 + LuCI「Wi-Fi 与中继 → 已记忆 Wi-Fi」页面，ubus 对象 `f50pro-wifi-profiles`，3D 控制台 / iOS / Android 内置同款卡片；刻意只在上游守护判定掉线后动作、120 秒冷却、失败退避，不打架 |
+| **Apple / iCloud 直连修复** | [`scripts/openclash-apple-direct.sh`](./scripts/openclash-apple-direct.sh) | iPhone 连热点提示「无互联网连接」并自动掉回 5G、推送收不到？一键让 Apple 域名绕过 fake-ip 并直连（`--check` 只读体检 / `--rollback` 回滚） |
 | **离线双码说明书生成器** | [`tools/f50pro-card-generator.html`](./tools/f50pro-card-generator.html) | 100% 本地离线单文件 HTML：拖入 `openwrt-credentials.json` 或手动填密码，电脑屏直出 Wi-Fi + App 配对双码，并可导出高清 PNG（支持私密双码版 / 脱敏公开版） |
 | **AI 分级双系统刷机提示词** | [`prompts/ai-flash-prompts.md`](./prompts/ai-flash-prompts.md) | 强模型极简版 + 常规模型/国内白名单镜像源保姆版（带 Commit SHA 与 SHA-256 防篡改核验） |
 | **机型防砖与兼容对照表** | [`docs/device-compatibility.md`](./docs/device-compatibility.md) | 明确区分 `MU3356`（F50 Pro）与 `MU300`（普通 F50 / U30 Air），避免跨机型刷砖 |
@@ -112,13 +119,51 @@ chmod +x web/scripts/deploy-to-f50.sh web/scripts/uninstall-from-f50.sh
 
 ---
 
+### 5. 多组上级 Wi-Fi 档案 + 自动选网（家里 / 公司 / 蜂窝兜底）
+
+家里路由、公司 Wi-Fi 各记一组，到哪都自动连上当前可见的那个，都不在范围就走 5G 卡。只在路由器自带的 25 秒防失联守护判定「当前上级 Wi-Fi 消失」后才动作，切换后 2 分钟冷却、失败的档案按 2→4→8…分钟退避，「纯 5G 流量」模式下不动作，不和上游守护打架。
+
+```bash
+# 安装到路由器（保留已保存的档案；F50V3 主题下页面自动归到「Wi-Fi 与中继」）
+chmod +x scripts/wifi-profiles/*.sh
+./scripts/wifi-profiles/install.sh root@192.168.77.1
+
+# 卸载（默认保留 /etc/config/f50pro-wifi-profiles，加 --purge 一并删除）
+./scripts/wifi-profiles/uninstall.sh root@192.168.77.1
+```
+
+安装后三处都能管理：LuCI「Wi-Fi 与中继 → 已记忆 Wi-Fi」、3D 控制台「Wi-Fi 中继」卡片里的「已记忆上级 Wi-Fi」（记住当前 / 手动添加 / 自动选网开关 / 切换 / 编辑 / 忘记，扫描连接时可勾选「同时记住」）、iOS「网络」页同款卡片。真机验证过的闭环：在公司手动切到家里那组 → 25 秒回落纯热点 → 冷却结束后守护自动切回公司 Wi-Fi。机制与文件说明见 [`scripts/wifi-profiles/README.md`](./scripts/wifi-profiles/README.md)。
+
+---
+
+### 6. iPhone 连热点提示「无互联网连接」、自动掉回 5G、推送收不到？
+
+根因（F50 Pro + OpenClash / Mihomo fake-ip 模式实测）：订阅规则把 `*.apple.com` 推到一个根本到不了 Apple 的代理节点，而 mihomo 自己对非国内域名做 DIRECT 解析又会拨到 fake-ip `198.18.x.x` 超时。iOS 用 `captive.apple.com` 判断「有无互联网」，探测失败就标「无互联网连接」并弃用该 Wi-Fi；Apple 推送（5223 端口）同样断掉。Apple 在国内有 CDN，直连 10～50 ms 即可：
+
+```bash
+# 先只读体检：直接告诉你 captive.apple.com 现在是真实 IP 还是 fake-ip、返回 200 还是超时
+ssh root@192.168.77.1 'sh -s -- --check' < scripts/openclash-apple-direct.sh
+
+# 应用：/etc/dnsmasq.conf 用国内 DNS 解析 Apple/iCloud 域名 + OpenClash 自定义直连规则
+#      （含 Apple 整段 17.0.0.0/8，覆盖嗅探不到域名的 5223 推送端口）
+#      自动备份原文件到 /root/f50pro-apple-direct-backup，重启 dnsmasq 与 OpenClash（代理中断约 10～30 秒）
+ssh root@192.168.77.1 'sh -s' < scripts/openclash-apple-direct.sh
+
+# 回滚
+ssh root@192.168.77.1 'sh -s -- --rollback' < scripts/openclash-apple-direct.sh
+```
+
+> 副作用：`AppleTV+`、`AppleMusic` 等 Apple 域名也会被顶部规则截走直连（它们经原本那个节点同样不通）。确有需要走代理的 Apple 服务，请在 OpenClash「覆写设置 → 自定义规则」里自行放行。
+
+---
+
 ## 多机型兼容边界（诚实声明）
 
 本套件（Web 控制台与原生 App）连接路由器时会自动探测 `ubus` 能力并动态裁剪界面，**绝不对未知固件盲写配置**：
 
 | 机型档位 | 自动识别依据 | 支持范围 |
 | :--- | :--- | :--- |
-| **中兴 F50 Pro（`MU3356` 专精完全体）** | 存在 `f50pro-keys` / `f50pro-repeater` | 1:1 实机双灯数字孪生、红键动作、4 路 SIM 切换、双系统热切、Wi-Fi 中继（25 秒防失联）、5G 射频与短信验证码、分流与测速 |
+| **中兴 F50 Pro（`MU3356` 专精完全体）** | 存在 `f50pro-keys` / `f50pro-repeater` | 1:1 实机双灯数字孪生、红键动作、4 路 SIM 切换、双系统热切、Wi-Fi 中继（25 秒防失联）与已记忆 Wi-Fi 档案自动选网（存在 `f50pro-wifi-profiles` 时）、5G 射频与短信验证码、分流与测速 |
 | **中兴 5G 同源系列（`MU300`：F50 / U30 Air 等）** | 存在 `mu300dash` | 5G 信号/基站、短信验证码、温控、分流导入与延迟测速、离线热点扫码（自动隐藏 F50 Pro 专属双灯/双系统卡片） |
 | **通用 OpenWrt + OpenClash / Mihomo 软路由** | 标准 `system.board` / `uci` / `:9090` | 仪表盘、分流启停与节点测速、规则导入、亮码分享 Wi-Fi、只读网络体检 |
 
