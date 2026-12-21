@@ -8,10 +8,14 @@
 #   f50pro-wifi-profiles-menu           register (idempotent; original kept as *.f50p-wifi-profiles.orig)
 #   f50pro-wifi-profiles-menu --revert  remove exactly the inserted line and drop the backup
 #
+# `f50pro-addon sync` (rc.local on every boot, and theme updates) re-deploys the pristine file, so
+# install.sh, the init script's boot() hook and the agent all call this; a flock keeps two of them
+# from racing each other (a race once produced a "backup" of the already patched file).
 # Without the theme (file missing) or on an unknown theme layout it does nothing and exits 0:
 # the LuCI menu entry from /usr/share/luci/menu.d keeps working regardless.
 MENU="/www/luci-static/resources/menu-f50v3.js"
 BAK="$MENU.f50p-wifi-profiles.orig"
+LOCK="/run/f50pro-wifi-profiles-menu.lock"
 REL="network/wifi-profiles"
 ANCHOR="network/wifi-repeater"
 NEWLINE="{ rel: '$REL', label: '已记忆 Wi-Fi', aliases: 'profiles 档案 记住 自动选网 上级 家 公司' },"
@@ -21,6 +25,11 @@ clear_cache() {
 	rm -rf /tmp/luci-modulecache/* 2>/dev/null || true
 	sync
 }
+
+# Serialize; without the lock (another registration in flight) just skip — the other run wins.
+mkdir -p /run 2>/dev/null || true
+exec 9>"$LOCK"
+flock -w 10 9 || { echo "menu: 另一次登记正在进行，跳过"; exit 0; }
 
 if [ "${1:-}" = "--revert" ]; then
 	if [ -f "$MENU" ] && grep -qF "$NEWLINE" "$MENU"; then
@@ -61,8 +70,10 @@ awk -v anchor="$ANCHOR" -v line="$NEWLINE" '
 	exit 0
 }
 
-if ! grep -qF "$NEWLINE" "$MENU.f50p-tmp"; then
-	echo "menu: 写入结果异常，已放弃"
+# The result must contain exactly one registration line; anything else means the file changed
+# underneath us (theme redeploy) — leave it alone rather than write a broken menu.
+if [ "$(grep -cF "$NEWLINE" "$MENU.f50p-tmp")" != "1" ]; then
+	echo "menu: 写入结果异常（登记行数不为 1），已放弃"
 	rm -f "$MENU.f50p-tmp"
 	exit 0
 fi

@@ -15,12 +15,26 @@ LOGTAG="f50pro-wifi-profiles"
 log() { logger -t "$LOGTAG" "$*"; }
 kv() { awk -F= -v k="$1" '$1==k{print substr($0, index($0, "=") + 1); exit}' "$2" 2>/dev/null; }
 
+# The F50V3 theme archive is re-deployed by `f50pro-addon sync` (boot, theme updates) and does not
+# know this page, which moves it back to the「远程与服务」catch-all. Re-register every ~10 min; the
+# helper is a no-op (two greps) while the route line is present.
+MENU_HELPER="/usr/libexec/f50pro-wifi-profiles-menu"
+TICK=0
+menu_check() {
+    [ -x "$MENU_HELPER" ] || return 0
+    # First check after ~120 ticks (10 min): install.sh and the init script's boot() hook already
+    # register at install / boot time, so never run two registrations concurrently.
+    TICK=$(((TICK + 1) % 120))
+    [ "$TICK" -eq 0 ] && "$MENU_HELPER" >/dev/null 2>&1 || true
+}
+
 mkdir -p /tmp/run /run 2>/dev/null || true
 [ -f /etc/config/f50pro-wifi-profiles ] || { log "no /etc/config/f50pro-wifi-profiles, exiting"; exit 0; }
 echo $$ > "$PIDFILE" 2>/dev/null || true
 log "agent started (pid $$)"
 
 while true; do
+    menu_check
     if [ -f "$REP_STATE" ]; then
         mode="$(kv MODE "$REP_STATE")"
         reason="$(kv REASON "$REP_STATE")"

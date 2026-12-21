@@ -22,7 +22,7 @@ chmod +x scripts/wifi-profiles/*.sh
 
 安装后：LuCI → **Wi-Fi 与中继 → 已记忆 Wi-Fi**（列表 / 增删 / 立即切换 / 自动选网开关 / 扫描一键填表），3D 控制台「Wi-Fi 中继」卡片的「已记忆网络」，iOS「网络」页签同款区块。Android App 内置同一套 3D 控制台。
 
-F50V3 主题的导航只认 `menu-f50v3.js` 里登记过的页面，所以 `install.sh` 会用 `/usr/libexec/f50pro-wifi-profiles-menu` 幂等地把本页登记到「Wi-Fi 与中继」（原文件备份为 `menu-f50v3.js.f50p-wifi-profiles.orig`，`uninstall.sh` 只删掉那一行）。主题升级会覆盖该文件——重新跑一次 `install.sh` 即可；没有该主题时页面出现在 LuCI 默认「网络」菜单。
+F50V3 主题的导航只认 `menu-f50v3.js` 里登记过的页面，而 `/etc/rc.local` 每次开机都会跑 `f50pro-addon sync --boot` 按校验和重放主题文件（在线更新主题时也会）。所以登记做成**自愈式**：`install.sh` 立即登记一次；init 脚本开机 90 秒后再登记一次（避开 rc.local 的重放）；守护进程每 ~10 分钟检查、缺了就补（原文件备份为 `menu-f50v3.js.f50p-wifi-profiles.orig`，`uninstall.sh` 只删掉那一行）。没有该主题时页面出现在 LuCI 默认「网络」菜单。
 
 卸载：`./scripts/wifi-profiles/uninstall.sh [host] [--purge]`（默认保留档案配置）。
 

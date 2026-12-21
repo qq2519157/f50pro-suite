@@ -18,3 +18,11 @@ start_service() {
 stop_service() {
     rm -f /tmp/run/f50pro-wifi-profiles.pid 2>/dev/null || true
 }
+
+# /etc/rc.local runs `f50pro-addon sync --boot` after every init script and re-deploys the F50V3
+# theme from its archive, which drops our route line from menu-f50v3.js. Re-register once the boot
+# has settled; the agent re-checks every ~10 minutes after that (theme updates at runtime).
+boot() {
+    start
+    ( sleep 90; /usr/libexec/f50pro-wifi-profiles-menu >/dev/null 2>&1 ) &
+}
