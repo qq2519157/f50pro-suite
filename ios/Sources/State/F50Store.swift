@@ -81,6 +81,13 @@ final class F50Store {
 
     var smsList: [SMSMessage] = []
     var isLoadingSMS: Bool = false
+    /// Pagination reported by `mu300dash.sms_list` (10 rows per page on device).
+    var smsPage: Int = 1
+    var smsPages: Int = 1
+    var smsTotal: Int = 0
+    var isLoadingMoreSMS: Bool = false
+    /// Message ids whose full body is currently being fetched via `mu300dash.sms_show`.
+    var smsBodyLoading: Set<String> = []
 
     // MARK: - Busy & Feedback State
     var isTogglingProxy: Bool = false
@@ -1121,7 +1128,44 @@ final class F50Store {
         guard connectionState == .connected else { return }
         do {
             try? await api.syncSMS(slot: "1")
-            smsList = try await api.fetchSMS(slot: "1", page: 1)
+            let page = try await api.fetchSMSPage(slot: "1", page: 1)
+            smsList = page.messages
+            smsPage = page.page
+            smsPages = page.pages
+            smsTotal = page.total
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    /// Appends the next `mu300dash.sms_list` page (device returns 10 rows per page).
+    func loadMoreSMS() async {
+        guard connectionState == .connected, !isLoadingMoreSMS, smsPage < smsPages else { return }
+        isLoadingMoreSMS = true
+        defer { isLoadingMoreSMS = false }
+        do {
+            let page = try await api.fetchSMSPage(slot: "1", page: smsPage + 1)
+            let known = Set(smsList.map(\.id))
+            smsList.append(contentsOf: page.messages.filter { !known.contains($0.id) })
+            smsPage = page.page
+            smsPages = page.pages
+            smsTotal = page.total
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    /// Loads the full text of a list row (which only carries a ~44-byte preview) via `mu300dash.sms_show`.
+    func loadSMSBody(for msg: SMSMessage) async {
+        guard msg.fullBody == nil, !smsBodyLoading.contains(msg.id) else { return }
+        guard connectionState == .connected else { return }
+        smsBodyLoading.insert(msg.id)
+        defer { smsBodyLoading.remove(msg.id) }
+        do {
+            let fetched = try await api.fetchSMSBody(id: msg.id)
+            if let idx = smsList.firstIndex(where: { $0.id == msg.id }) {
+                smsList[idx].fullBody = fetched.body
+            }
         } catch {
             showToast(error.localizedDescription, isError: true)
         }

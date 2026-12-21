@@ -626,6 +626,7 @@ struct ProSMSTab: View {
     @State private var showCompose = false
     @State private var toNumber = ""
     @State private var smsText = ""
+    @State private var selectedSMS: SMSMessage?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -731,10 +732,19 @@ struct ProSMSTab: View {
                                 Text(msg.dateText)
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
                             }
-                            Text(msg.body)
+                            Text(msg.displayBody)
                                 .font(.subheadline)
                                 .foregroundStyle(.primary.opacity(0.9))
+                                .lineLimit(3)
+                            if msg.isPreview {
+                                Text("轻点查看全文")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
 
                             HStack {
                                 if let code = msg.verificationCode {
@@ -760,6 +770,25 @@ struct ProSMSTab: View {
                         }
                         .padding(14)
                         .liquidGlassRounded(18)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            store.hapticSelectionTrigger += 1
+                            selectedSMS = msg
+                        }
+                    }
+
+                    if store.smsPage < store.smsPages {
+                        Button {
+                            Task { await store.loadMoreSMS() }
+                        } label: {
+                            if store.isLoadingMoreSMS {
+                                ProgressView()
+                            } else {
+                                Text("加载更多（第 \(store.smsPage)/\(store.smsPages) 页，共 \(store.smsTotal) 条）")
+                            }
+                        }
+                        .nativeGlassButton()
+                        .disabled(store.isLoadingMoreSMS)
                     }
                 }
 
@@ -771,6 +800,117 @@ struct ProSMSTab: View {
         .refreshable {
             if store.snapshot.capabilities.supportsMu300Dash {
                 await store.refreshSMS()
+            }
+        }
+        .sheet(item: $selectedSMS) { msg in
+            SMSDetailView(store: store, messageID: msg.id)
+        }
+    }
+}
+
+/// Full-text sheet for a SMS row. The list endpoint only returns a ~44-byte preview, so the
+/// body is fetched through `mu300dash.sms_show` on first display.
+private struct SMSDetailView: View {
+    @Bindable var store: F50Store
+    let messageID: String
+    @Environment(\.dismiss) private var dismiss
+
+    private var message: SMSMessage? {
+        store.smsList.first { $0.id == messageID }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let msg = message {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(msg.sender)
+                                .font(.title3.weight(.bold))
+                            HStack(spacing: 8) {
+                                Text(msg.dateText)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if msg.unread {
+                                    Text("未读")
+                                        .font(.caption2.weight(.semibold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Color.blue.opacity(0.15), in: Capsule())
+                                        .foregroundStyle(.blue)
+                                }
+                                if msg.direction == "mo" {
+                                    Text("已发送")
+                                        .font(.caption2.weight(.semibold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Color.green.opacity(0.15), in: Capsule())
+                                        .foregroundStyle(.green)
+                                }
+                            }
+                        }
+
+                        if let full = msg.fullBody {
+                            Text(full)
+                                .font(.body)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else if store.smsBodyLoading.contains(msg.id) {
+                            ProgressView("正在读取全文...")
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            Text(msg.displayBody)
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button {
+                                Task { await store.loadSMSBody(for: msg) }
+                            } label: {
+                                Label("重新读取全文", systemImage: "arrow.clockwise")
+                            }
+                            .nativeGlassButton()
+                        }
+
+                        if let code = msg.verificationCode {
+                            Button {
+                                UIPasteboard.general.string = code
+                                store.hapticSuccessTrigger += 1
+                                store.showToast("验证码 \(code) 已复制")
+                            } label: {
+                                Label("复制验证码 \(code)", systemImage: "doc.on.doc.fill")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .nativeGlassButton(prominent: true)
+                        }
+
+                        Button(role: .destructive) {
+                            Task { await store.deleteSMS(msg) }
+                            dismiss()
+                        } label: {
+                            Label("删除短信", systemImage: "trash")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .nativeGlassButton()
+                    }
+                    .padding(16)
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(40)
+                }
+            }
+            .navigationTitle("短信详情")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .task {
+            if let msg = message, msg.fullBody == nil {
+                await store.loadSMSBody(for: msg)
             }
         }
     }

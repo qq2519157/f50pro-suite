@@ -675,19 +675,68 @@ actor F50ProAPIClient {
 
     // MARK: - SMS Center
 
+    struct SMSPage: Sendable {
+        public let messages: [SMSMessage]
+        public let page: Int
+        public let pages: Int
+        public let total: Int
+    }
+
     func fetchSMS(slot: String = "1", page: Int = 1) async throws -> [SMSMessage] {
+        try await fetchSMSPage(slot: slot, page: page).messages
+    }
+
+    /// `mu300dash.sms_list` rows on current firmware are
+    /// `{id, slot, iccid, status, dir, source, peer, time, preview}` (preview = first ~44 bytes);
+    /// older/other adapters used `{sender|num|from, text|body|content, date|time, unread}`. Accept both.
+    func fetchSMSPage(slot: String = "1", page: Int = 1) async throws -> SMSPage {
         let res = try await ubusCall(object: "mu300dash", method: "sms_list", params: ["page": "\(page)", "slot": slot])
         let msgs = res["msgs"] as? [[String: Any]] ?? []
-        return msgs.map { m in
+        let list = msgs.map { m -> SMSMessage in
             let idVal = m["id"].map { "\($0)" } ?? UUID().uuidString
+            let fullText = m["text"] as? String ?? m["body"] as? String ?? m["content"] as? String
+            let preview = m["preview"] as? String
+            let status = (m["status"] as? String ?? "").lowercased()
+            let unreadFlag = (m["unread"] as? Bool)
+                ?? ((m["unread"] as? String).flatMap { Int($0) }.map { $0 == 1 })
+                ?? (status == "unread" || status == "rec unread")
             return SMSMessage(
                 id: idVal,
-                sender: m["sender"] as? String ?? m["num"] as? String ?? m["from"] as? String ?? "未知号码",
-                body: m["text"] as? String ?? m["body"] as? String ?? m["content"] as? String ?? "",
+                sender: m["sender"] as? String ?? m["num"] as? String ?? m["from"] as? String ?? m["peer"] as? String ?? "未知号码",
+                body: fullText ?? preview ?? "",
                 dateText: m["date"] as? String ?? m["time"] as? String ?? "",
-                unread: (m["unread"] as? Bool) ?? (intVal(m["unread"]) == 1)
+                unread: unreadFlag,
+                isPreview: fullText == nil && preview != nil,
+                direction: (m["dir"] as? String).flatMap { $0.isEmpty ? nil : $0.lowercased() }
             )
         }
+        return SMSPage(
+            messages: list,
+            page: intVal(res["page"], fallback: page),
+            pages: max(1, intVal(res["pages"], fallback: 1)),
+            total: intVal(res["total"])
+        )
+    }
+
+    /// Full message text via `mu300dash.sms_show` → `{ok: 1, text: "..."}`.
+    /// `text` is the raw `mu300-sms show` dump: header lines (id/direction/status/from/time/…),
+    /// a `---` separator, then the body. Only the body is returned; the raw dump is kept in `raw`.
+    func fetchSMSBody(id: String, slot: String = "1") async throws -> (body: String, raw: String) {
+        let res = try await ubusCall(object: "mu300dash", method: "sms_show", params: ["id": id, "slot": slot])
+        guard intVal(res["ok"]) == 1, let text = res["text"] as? String else {
+            throw F50APIError.rpcFailure(code: 0, message: res["error"] as? String ?? "读取短信全文失败")
+        }
+        return (Self.messageBody(fromShowDump: text), text)
+    }
+
+    /// Extracts the user-visible body from a `mu300-sms show` dump (text after the `---` line).
+    static func messageBody(fromShowDump text: String) -> String {
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        if let sep = lines.firstIndex(of: "---") {
+            let body = lines[(sep + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !body.isEmpty { return body }
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func syncSMS(slot: String = "1") async throws {

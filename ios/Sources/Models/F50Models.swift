@@ -398,22 +398,34 @@ struct SubscriptionQuota: Equatable, Sendable {
 struct SMSMessage: Identifiable, Equatable, Sendable {
     let id: String
     let sender: String
+    /// Text returned by `mu300dash.sms_list`. The device only returns a ~44-byte `preview`
+    /// per row, so this is a snippet until the full body is loaded via `mu300dash.sms_show`.
     let body: String
     let dateText: String
     let unread: Bool
+    /// `true` when `body` came from the list `preview` field (not the full text).
+    var isPreview: Bool = false
+    /// Lazily populated full text from `mu300dash.sms_show`.
+    var fullBody: String?
+    /// Device direction field: `mt` = received, `mo` = sent.
+    var direction: String?
+
+    /// Full text once loaded; otherwise the list preview.
+    var displayBody: String { fullBody ?? body }
 
     /// Extracts common 4-8 digit Chinese/international verification codes for 1-tap copy.
     var verificationCode: String? {
+        let text = displayBody
         let patterns = [
             "(?:验证码|校验码|动态码|确认码|code|CODE)[^0-9A-Za-z]{0,8}([0-9]{4,8})",
             "\\b([0-9]{6})\\b"
         ]
         for pattern in patterns {
             if let regex = try? NSRegularExpression(pattern: pattern),
-               let match = regex.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)),
+               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
                match.numberOfRanges > 1,
-               let range = Range(match.range(at: 1), in: body) {
-                return String(body[range])
+               let range = Range(match.range(at: 1), in: text) {
+                return String(text[range])
             }
         }
         return nil
