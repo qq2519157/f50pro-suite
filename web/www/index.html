@@ -2787,8 +2787,14 @@ async function switchSim(cardId) {
   } catch (e) { showToast(e.message, "err"); }
 }
 
+// Leaving a dual-uplink mode for a single-uplink one has no fallback behind it — ask first.
+const ROUTE_MODE_WARNING = {
+  wifi_only: "「仅 Wi-Fi 中继」会关闭 5G 蜂窝兜底：上级 Wi-Fi 一断，全屋断网。确定切换？",
+  cell_only: "「纯 5G 流量」会关闭 Wi-Fi 中继：已记忆 Wi-Fi 不再自动选网。确定切换？",
+};
 async function setRouteMode(mode) {
   if (!requireLive()) return;
+  if (ROUTE_MODE_WARNING[mode] && app.snap.routeMode !== mode && !confirm(ROUTE_MODE_WARNING[mode])) return;
   try {
     const res = await ubusCall("f50pro-repeater", "route_mode", { mode }, { timeoutMs: 8000 });
     if (res && res.ok === 0) throw new Error(res.error || "切换失败");
@@ -3086,11 +3092,19 @@ async function wpToggleAuto() {
   w.busy = false; await loadWifiProfiles(false);
 }
 
-async function wpSelect(ssid) {
+async function wpSelect(ssid, force = false) {
   if (!requireLive() || app.wp.busy || !ssid) return;
   const w = app.wp; w.busy = true; renderWifiProfiles();
   try {
-    const res = await wpCall("select", { ssid }, 15000);
+    // Without force the router first checks that the SSID is visible; a manual switch to an absent
+    // network costs the 25 s fail-safe AP plus recovery, so ask before doing that.
+    const res = await ubusCall("f50pro-wifi-profiles", "select", force ? { ssid, force: true } : { ssid }, { timeoutMs: 25000 });
+    if (res && res.code === "not_visible") {
+      w.busy = false; renderWifiProfiles();
+      if (confirm(`${res.error || `「${ssid}」当前不在范围内。`}\n\n仍要切换到「${ssid}」吗？`)) return wpSelect(ssid, true);
+      return;
+    }
+    if (res && res.ok === 0) throw new Error(res.error || "切换失败");
     showToast(`正在切换到「${res.switching_to || ssid}」...`);
     setTimeout(() => pollOnce(false), 1800);
   } catch (e) { showToast(`切换失败：${e.message}`, "err"); }

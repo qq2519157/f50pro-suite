@@ -11,6 +11,11 @@
  * backoff so two visible-but-unreachable networks cannot make it thrash. The actual association
  * is always delegated to f50pro-repeater.connect so radio band/channel, wwan metric and the
  * 25 s fail-safe AP fallback behave exactly as in the kit's UI.
+ *
+ * `select` (manual) first checks that the target SSID is currently visible and answers
+ * { ok:0, code:'not_visible' } otherwise, so every UI can ask before dropping the uplink;
+ * `force: true` switches anyway. A manual switch to an absent network is repaired by the agent
+ * right after the kit's 25 s fail-safe instead of waiting out the full cooldown.
  */
 'use strict';
 
@@ -282,6 +287,27 @@ function do_capture_current(args) {
     return do_save(a);
 }
 
+/* Raw site survey from the kit's repeater; null when the scan facility is unavailable.
+ * (Declared before its first use: ucode resolves free names in declaration order.) */
+function raw_scan() {
+    let conn = ubus.connect();
+    let raw = null;
+    try { raw = conn.call('f50pro-repeater', 'scan', {}); } catch (e) {}
+    conn.disconnect();
+    return (raw != null) ? ((type(raw.results) == 'array') ? raw.results : []) : null;
+}
+
+/* Is profile p visible in scan results (band + optional min signal)? */
+function profile_visible(results, p, min_signal) {
+    for (let r in results) {
+        if (r.ssid != p.ssid) continue;
+        if (p.band != 'any' && p.band != r.band) continue;
+        if (min_signal != null && int(r.signal || -100) < min_signal) continue;
+        return true;
+    }
+    return false;
+}
+
 function apply_profile(c, p, source) {
     if (!p) return { ok: 0, error: '档案不存在' };
     if (!p.enabled) return { ok: 0, error: '该档案已停用' };
@@ -315,6 +341,16 @@ function do_select(args) {
     let c = uci.cursor();
     let p = find_profile(c, ssid, true);
     if (!p) return { ok: 0, error: '未找到该 Wi-Fi 档案' };
+    if (!parse_bool(args.force, false)) {
+        /* A manual switch to a network that is not here costs the 25 s fail-safe AP plus a cooldown
+         * before auto-select can repair it. Let the UIs ask first: report not_visible instead of
+         * silently dropping the uplink; `force: true` switches anyway. */
+        let results = raw_scan();
+        if (results != null && !profile_visible(results, p, null)) {
+            return { ok: 0, code: 'not_visible', visible: false,
+                error: '「' + ssid + '」当前不在范围内。切换后约 25 秒会回落纯热点，之后才会自动切回可见的已记忆网络' };
+        }
+    }
     return apply_profile(c, p, 'manual');
 }
 
@@ -330,11 +366,9 @@ function do_set_auto(args) {
 function do_scan() {
     let c = uci.cursor();
     let profiles = read_profiles(c, false);
-    let conn = ubus.connect();
-    let raw = null;
-    try { raw = conn.call('f50pro-repeater', 'scan', {}); } catch (e) {}
-    conn.disconnect();
-    let results = (raw && type(raw.results) == 'array') ? raw.results : [];
+    let raw_ok = true;
+    let results = raw_scan();
+    if (results == null) { results = []; raw_ok = false; }
     let visible = [];
     for (let r in results) {
         let prof = null;
@@ -352,7 +386,7 @@ function do_scan() {
     let ag = read_agent_state();
     ag.last_scan = { ts: now_ts(), results: length(results), known_visible: visible };
     write_agent_state(ag);
-    return { ok: 1, results: results, known_visible: visible, scan_available: (raw != null) };
+    return { ok: 1, results: results, known_visible: visible, scan_available: raw_ok };
 }
 
 /* Called by the watchdog agent (every 5 s, under flock). Decides and (maybe) switches. */
@@ -381,8 +415,21 @@ function do_auto_select() {
         || int(rs.CONSEC_FAILS || '0') >= 3;
     if (!trigger) return { ok: 1, action: 'none', reason: 'watchdog_not_concerned', mode: rs.MODE, reason_detail: rs.REASON || '' };
 
-    if (ag.last_switch && ag.last_switch.ts && (now - int(ag.last_switch.ts)) < g.cooldown_sec)
-        return { ok: 1, action: 'none', reason: 'cooldown', seconds_left: (int(ag.last_switch.ts) + g.cooldown_sec - now) };
+    let since = (ag.last_switch && ag.last_switch.ts) ? (now - int(ag.last_switch.ts)) : null;
+    if (since != null && since < g.cooldown_sec) {
+        /* A MANUAL switch to a network that is not here must not hold the uplink hostage for the whole
+         * cooldown: once the kit's 25 s fail-safe has fired, check once whether the chosen SSID is
+         * visible. Not visible -> fall through and let auto-select repair it now. Visible (slow
+         * association, not absence) or scan unavailable -> keep respecting the normal cooldown. */
+        if (ag.last_switch.source != 'manual' || since < 25 || ag.last_switch.target_visible)
+            return { ok: 1, action: 'none', reason: 'cooldown', seconds_left: (int(ag.last_switch.ts) + g.cooldown_sec - now) };
+        let pre = raw_scan();
+        if (pre == null || profile_visible(pre, sta, null)) {
+            ag.last_switch.target_visible = true;
+            write_agent_state(ag);
+            return { ok: 1, action: 'none', reason: 'cooldown', seconds_left: (int(ag.last_switch.ts) + g.cooldown_sec - now) };
+        }
+    }
 
     let profiles = read_profiles(c, true);
     let candidates = [];
@@ -437,7 +484,7 @@ if (action == 'list') {
         save: { ssid: 'String', key: 'String', encryption: 'String', band: 'String', priority: 'String', enabled: 'Boolean', name: 'String' },
         remove: { ssid: 'String' },
         capture_current: { name: 'String' },
-        select: { ssid: 'String' },
+        select: { ssid: 'String', force: 'Boolean' },
         set_auto: { enabled: 'Boolean' },
         auto_select: {}
     }));

@@ -122,7 +122,7 @@ actor F50ProAPIClient {
         return sid
     }
 
-    func ubusCall(object: String, method: String, params: [String: Any] = [:], retryAuth: Bool = true, fast: Bool = false) async throws -> [String: Any] {
+    func ubusCall(object: String, method: String, params: [String: Any] = [:], retryAuth: Bool = true, fast: Bool = false, timeout: TimeInterval? = nil) async throws -> [String: Any] {
         let sid: String
         if let existing = sessionID {
             sid = existing
@@ -136,14 +136,14 @@ actor F50ProAPIClient {
             "method": "call",
             "params": [sid, object, method, params]
         ]
-        let dict = try await postJSON(url: try ubusURL(), body: payload, fast: fast)
+        let dict = try await postJSON(url: try ubusURL(), body: payload, fast: fast, timeout: timeout)
 
         if let err = dict["error"] as? [String: Any] {
             let code = err["code"] as? Int ?? -1
             let msg = err["message"] as? String ?? "ubus error"
             if (code == -32002 || msg.lowercased().contains("access denied")), retryAuth {
                 self.sessionID = nil
-                return try await ubusCall(object: object, method: method, params: params, retryAuth: false, fast: fast)
+                return try await ubusCall(object: object, method: method, params: params, retryAuth: false, fast: fast, timeout: timeout)
             }
             throw F50APIError.rpcFailure(code: code, message: msg)
         }
@@ -155,7 +155,7 @@ actor F50ProAPIClient {
 
         if code == 6 && retryAuth { // UBUS_STATUS_PERMISSION_DENIED
             self.sessionID = nil
-            return try await ubusCall(object: object, method: method, params: params, retryAuth: false, fast: fast)
+            return try await ubusCall(object: object, method: method, params: params, retryAuth: false, fast: fast, timeout: timeout)
         }
 
         if code != 0 {
@@ -863,9 +863,19 @@ actor F50ProAPIClient {
     }
 
     /// Switches the uplink to a remembered profile (goes through `f50pro-repeater.connect`, so the 25 s fail-safe applies).
-    func selectWifiProfile(ssid: String) async throws -> String {
-        let res = try await wifiProfilesCall("select", params: ["ssid": ssid], errorFallback: "切换档案失败")
-        return res["switching_to"] as? String ?? ssid
+    /// Unless `force`, the router first runs a site survey: when the SSID is not visible the result is
+    /// `.notVisible` so the UI can ask before dropping the uplink.
+    func selectWifiProfile(ssid: String, force: Bool = false) async throws -> WifiProfileSelectOutcome {
+        var params: [String: Any] = ["ssid": ssid]
+        if force { params["force"] = true }
+        let res = try await ubusCall(object: "f50pro-wifi-profiles", method: "select", params: params, timeout: 30)
+        if (res["code"] as? String) == "not_visible" {
+            return .notVisible(message: res["error"] as? String ?? "「\(ssid)」当前不在范围内")
+        }
+        if let ok = res["ok"] as? Int, ok == 0 {
+            throw F50APIError.rpcFailure(code: 0, message: res["error"] as? String ?? "切换档案失败")
+        }
+        return .switching(to: res["switching_to"] as? String ?? ssid)
     }
 
     @discardableResult
@@ -1316,16 +1326,20 @@ actor F50ProAPIClient {
         return rpcCounter
     }
 
-    private func postJSON(url: URL, body: [String: Any], fast: Bool = false) async throws -> [String: Any] {
+    private func postJSON(url: URL, body: [String: Any], fast: Bool = false, timeout: TimeInterval? = nil) async throws -> [String: Any] {
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         if fast {
             req.timeoutInterval = 2.5
+        } else if let timeout {
+            // Long rpcd calls (e.g. a select that runs a site survey first) outlive the 12 s resource
+            // cap of `session`; URLSession.shared only applies the per-request interval we set here.
+            req.timeoutInterval = timeout
         }
 
-        let activeSession = fast ? pollSession : session
+        let activeSession = fast ? pollSession : (timeout != nil ? URLSession.shared : session)
         let (data, response) = try await activeSession.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw F50APIError.malformedResponse }
         guard (200...299).contains(http.statusCode) else {

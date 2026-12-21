@@ -132,7 +132,7 @@ chmod +x scripts/wifi-profiles/*.sh
 ./scripts/wifi-profiles/uninstall.sh root@192.168.77.1
 ```
 
-安装后三处都能管理：LuCI「Wi-Fi 与中继 → 已记忆 Wi-Fi」、3D 控制台「Wi-Fi 中继」卡片里的「已记忆上级 Wi-Fi」（记住当前 / 手动添加 / 自动选网开关 / 切换 / 编辑 / 忘记，扫描连接时可勾选「同时记住」）、iOS「网络」页同款卡片。真机验证过的闭环：在公司手动切到家里那组 → 25 秒回落纯热点 → 冷却结束后守护自动切回公司 Wi-Fi。机制与文件说明见 [`scripts/wifi-profiles/README.md`](./scripts/wifi-profiles/README.md)。
+安装后三处都能管理：LuCI「Wi-Fi 与中继 → 已记忆 Wi-Fi」、3D 控制台「Wi-Fi 中继」卡片里的「已记忆上级 Wi-Fi」（记住当前 / 手动添加 / 自动选网开关 / 切换 / 编辑 / 忘记，扫描连接时可勾选「同时记住」）、iOS「网络」页同款卡片。「切换」会先扫描确认目标在范围，不在范围时提示可选「仍要切换」；改密码走行内「编辑」（留空保持原密码）。真机验证过的闭环：手动切到不在范围的那组 → 25 秒回落纯热点 → 约 50 秒后守护自动切回可见网络；带设备回家开机，守护在开机后约 1 分钟自动连上家里的 Wi-Fi。机制与文件说明见 [`scripts/wifi-profiles/README.md`](./scripts/wifi-profiles/README.md)。
 
 ---
 

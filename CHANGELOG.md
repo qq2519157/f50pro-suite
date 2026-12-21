@@ -4,6 +4,14 @@
 
 <!-- journal:entries -->
 
+## [2026-12-21 18:45] Wi-Fi 档案：切换前确认、手动误切快速自愈、LuCI 编辑/改密码、出口模式二次确认 (`fix` · `unreleased`)
+
+- **更新内容**：手动「切换」改为**先扫描确认目标在范围**，不在范围时三端都弹确认（LuCI「仍要切换」/ 3D 控制台与 iOS 确认框），`force` 才真正切换；手动切到不在范围的网络后，守护不再等满 120 秒冷却，25 秒防失联回落纯热点后立即修复（真机实测 50 秒切回）；LuCI 档案行新增「编辑」（补上改密码入口，此前只能靠扫描列表或手敲同名 SSID），扫描列表按钮改为「编辑 / 更新密码」；iOS 自动选网从文字按钮改为真正的 `Toggle`（与行内「切换」分开，避免误触）；3D 控制台与 iOS 切到「仅 Wi-Fi 中继 / 纯 5G 流量」时二次确认
+- **修改内容**：ucode 插件抽出 `raw_scan` / `profile_visible`，`select` 增加 `force` 参数与 `code:'not_visible'` 返回，`auto_select` 对手动切换引入 25 秒后的可见性预检；LuCI 视图重写切换/删除确认框（`ui.showModal(title, children, ...classes)`，按钮必须放进 children）、修复「切换」按钮 `disabled: false` 被写成 `disabled="false"` 导致一直不可点的问题；Web `wpSelect` 处理 `not_visible` 二次确认，`setRouteMode` 对单链路模式加 `confirm`；iOS `ubusCall`/`postJSON` 增加单次 `timeout` 透传（带扫描的 select 可达 30 秒），`selectWifiProfile(ssid:force:)` 返回 `WifiProfileSelectOutcome`，Store 增加 `wifiProfilesConfirmSwitch`，`WifiProfilesStatus.agentLabel` 只表达守护状态；Android 内置控制台同步
+- **原因与踩坑**：真机上用户在 iOS 点「自动选网」时误触了同一卡片的行内「切换」，切到不在范围的网络后等了 2 分钟才自愈；同日 14:02 误点「仅 Wi-Fi 中继」磁贴导致蜂窝被封；改密码在 LuCI 上没有入口。ucode 按声明顺序解析自由变量，`do_select` 里引用定义在后面的 `raw_scan` 会报 "access to undeclared variable"，需把 helper 放在首次使用之前；LuCI 的 `E()` 不会把 `disabled: false` 当作假值（原样写成 `disabled="false"`）；LuCI 25.12 的 `ui.showModal` 第三个参数起是 CSS class，按钮要作为 children 放进 `div.button-row`
+- **涉及文件**：`scripts/wifi-profiles/files/usr/libexec/rpcd/f50pro-wifi-profiles`, `scripts/wifi-profiles/files/www/luci-static/resources/view/network/wifi-profiles.js`, `scripts/wifi-profiles/README.md`, `web/www/index.html`, `ios/Sources/Models/F50Models.swift`, `ios/Sources/Services/F50ProAPIClient.swift`, `ios/Sources/State/F50Store.swift`, `ios/Sources/Views/ProTabsView.swift`, `android/app/src/main/assets/web/index.html`, `README.md`, `CHANGELOG.md`
+- **验证方式**：设备（家里，经 Tailscale）`select` 不可见的公司 Wi-Fi 档案 2 秒返回 `not_visible` 且 STA 不动，可见的家里档案正常；强切到不在范围的公司 Wi-Fi → 25 秒回落纯热点 → 50 秒后守护自动切回家里的 Wi-Fi；带设备回家开机，守护在开机后自动从公司档案切到家里的 Wi-Fi（`source=auto`，−28 dBm）；LuCI 浏览器实测切换确认框 / 忘记确认框 / 编辑回填（占位符「留空保持已保存的密码」、按钮变「保存修改」）；3D 控制台浏览器实测切换与出口模式两条取消路径；iOS `xcodebuild` 模拟器与真机构建通过并覆盖安装到 iPhone Air，用户在真机上确认开关控件、切换确认框、出口模式确认框三项正常；Android `assembleDebug` 产物内 `index.html` 与源码一致
+
 ## [2026-12-21 16:05] fork 新增多组上级 Wi-Fi 档案自动选网、Tailscale 组网与 Apple 直连修复 (`feat` · `unreleased`)
 
 - **更新内容**：新增 **多组上级 Wi-Fi 档案 + 自动选网**（家里 / 公司各记一组，当前 Wi-Fi 消失后约 20～60 秒自动切到信号最好的已记忆网络，都没有走 5G）：路由器侧 ubus 对象 `f50pro-wifi-profiles`（ucode）+ 5 秒巡检守护 + LuCI「Wi-Fi 与中继 → 已记忆 Wi-Fi」页面，3D 控制台「Wi-Fi 中继」卡片与 iOS「网络」页同款界面（记住当前 / 手动添加 / 切换 / 编辑 / 忘记 / 自动选网开关，扫描连接可勾选「同时记住」）；3D 控制台新增 **Tailscale 组网卡片**，iOS 新增 **「组网」页签**（状态 / 子网路由 / 节点列表 / 登录授权 / 退出）；修复 iOS 短信列表与当前 `mu300dash` 固件字段不匹配及全文读取；新增 **Apple / iCloud 直连修复脚本** 解决 iPhone 连热点提示「无互联网连接」并自动掉回 5G、推送收不到

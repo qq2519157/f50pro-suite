@@ -457,12 +457,24 @@ struct ProProxyTab: View {
     }
 }
 
+/// Confirmation copy for route modes that drop one uplink entirely (no fallback behind them).
+enum RouteModeWarning {
+    static func text(for mode: RouteMode?) -> String {
+        switch mode {
+        case .wifiOnly: return "「仅 Wi-Fi 中继」会关闭 5G 蜂窝兜底：上级 Wi-Fi 一断，全屋断网。确定切换？"
+        case .cellOnly: return "「纯 5G 流量」会关闭 Wi-Fi 中继：已记忆 Wi-Fi 不再自动选网。确定切换？"
+        default: return ""
+        }
+    }
+}
+
 // MARK: - Tab 3: 网络 (4-SIM Matrix, WAN Route Mode, Wi-Fi Repeater, Hotspot)
 
 struct ProNetworkTab: View {
     @Bindable var store: F50Store
     @State private var apSSID: String = ""
     @State private var apPassword: String = ""
+    @State private var confirmRouteMode: RouteMode?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -547,13 +559,30 @@ struct ProNetworkTab: View {
                                 subtitle: mode.subtitle,
                                 isOn: store.snapshot.routeMode == mode
                             ) {
-                                Task { await store.setRouteMode(mode) }
+                                // Single-uplink modes have no fallback behind them: confirm before leaving a
+                                // dual-uplink mode (an accidental tap here once left the router without cellular).
+                                if (mode == .wifiOnly || mode == .cellOnly) && mode != store.snapshot.routeMode {
+                                    confirmRouteMode = mode
+                                } else {
+                                    Task { await store.setRouteMode(mode) }
+                                }
                             }
                         }
                     }
                 }
                 .padding(14)
                 .liquidGlassRounded(22)
+                .confirmationDialog(
+                    RouteModeWarning.text(for: confirmRouteMode),
+                    isPresented: Binding(get: { confirmRouteMode != nil }, set: { if !$0 { confirmRouteMode = nil } }),
+                    titleVisibility: .visible
+                ) {
+                    Button("切换到「\(confirmRouteMode?.title ?? "")」", role: .destructive) {
+                        if let mode = confirmRouteMode { Task { await store.setRouteMode(mode) } }
+                        confirmRouteMode = nil
+                    }
+                    Button("取消", role: .cancel) { confirmRouteMode = nil }
+                }
 
                 // Wi-Fi Repeater Quick Card
                 VStack(alignment: .leading, spacing: 10) {
@@ -672,11 +701,11 @@ struct WifiProfilesCard: View {
             }
 
             HStack(spacing: 6) {
-                Image(systemName: wp.agentRunning ? (wp.autoSelect ? "checkmark.circle.fill" : "pause.circle") : "exclamationmark.triangle.fill")
+                Image(systemName: wp.agentRunning ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 Text(wp.agentLabel)
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(wp.agentRunning ? (wp.autoSelect ? Color.green : Color.secondary) : Color.orange)
+            .foregroundStyle(wp.agentRunning ? Color.green : Color.orange)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(Capsule().fill(Color.primary.opacity(0.06)))
@@ -697,15 +726,28 @@ struct WifiProfilesCard: View {
                 }
                 .nativeGlassButton()
                 .disabled(busy)
-
-                Button {
-                    Task { await store.setWifiProfilesAutoSelect(!wp.autoSelect) }
-                } label: {
-                    if busy { ProgressView() } else { Text(wp.autoSelect ? "自动选网：开" : "自动选网：关") }
-                }
-                .nativeGlassButton(prominent: wp.autoSelect)
-                .disabled(busy)
             }
+
+            // Auto-select is a real switch, not a text button: it used to sit next to the row-level
+            // 「切换」 buttons and got tapped by mistake.
+            Toggle(isOn: Binding(
+                get: { wp.autoSelect },
+                set: { newValue in Task { await store.setWifiProfilesAutoSelect(newValue) } }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("自动选网").font(.subheadline.weight(.semibold))
+                        if busy { ProgressView().controlSize(.small) }
+                    }
+                    Text(wp.autoSelect
+                         ? "掉线且当前 Wi-Fi 不在范围时，自动切到信号最好的已记忆网络"
+                         : "已关闭：掉线后只尝试当前上级 Wi-Fi")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .tint(.accentColor)
+            .disabled(busy)
 
             if wp.profiles.isEmpty {
                 Text("还没有已记忆的上级 Wi-Fi。连上一个后点「记住当前」，或点「添加」填家里 / 公司两组。")
@@ -755,6 +797,21 @@ struct WifiProfilesCard: View {
                 confirmForget = nil
             }
             Button("取消", role: .cancel) { confirmForget = nil }
+        }
+        .confirmationDialog(
+            "「\(store.wifiProfilesConfirmSwitch?.ssid ?? "")」当前不在范围",
+            isPresented: Binding(get: { store.wifiProfilesConfirmSwitch != nil }, set: { if !$0 { store.wifiProfilesConfirmSwitch = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("仍要切换", role: .destructive) {
+                if let prompt = store.wifiProfilesConfirmSwitch {
+                    Task { await store.selectWifiProfile(prompt.ssid, force: true) }
+                }
+                store.wifiProfilesConfirmSwitch = nil
+            }
+            Button("取消", role: .cancel) { store.wifiProfilesConfirmSwitch = nil }
+        } message: {
+            Text((store.wifiProfilesConfirmSwitch?.message ?? "") + "\n\n切换后约 25 秒会回落纯热点，之后才会自动切回可见的已记忆网络。")
         }
     }
 }

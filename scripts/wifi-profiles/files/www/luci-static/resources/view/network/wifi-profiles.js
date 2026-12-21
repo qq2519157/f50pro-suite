@@ -11,7 +11,7 @@ var callStatus = rpc.declare({ object: 'f50pro-wifi-profiles', method: 'status' 
 var callSave = rpc.declare({ object: 'f50pro-wifi-profiles', method: 'save', params: ['ssid', 'key', 'encryption', 'band', 'priority', 'enabled', 'name'] });
 var callRemove = rpc.declare({ object: 'f50pro-wifi-profiles', method: 'remove', params: ['ssid'] });
 var callCapture = rpc.declare({ object: 'f50pro-wifi-profiles', method: 'capture_current', params: ['name'] });
-var callSelect = rpc.declare({ object: 'f50pro-wifi-profiles', method: 'select', params: ['ssid'] });
+var callSelect = rpc.declare({ object: 'f50pro-wifi-profiles', method: 'select', params: ['ssid', 'force'] });
 var callSetAuto = rpc.declare({ object: 'f50pro-wifi-profiles', method: 'set_auto', params: ['enabled'] });
 var callScan = rpc.declare({ object: 'f50pro-wifi-profiles', method: 'scan' });
 
@@ -138,6 +138,49 @@ return view.extend({
 		var profiles = st.profiles || [];
 		if (!profiles.length)
 			list.appendChild(E('p', { 'class': 'f50p-sub' }, _('还没有档案。点上方「把当前上级 Wi-Fi 记住」，或在下方表单里添加。')));
+
+		/* Manual switch: the router first checks that the SSID is visible; when it is not, ask before
+		 * dropping the uplink (25 s fail-safe AP + recovery) and only then force the switch. */
+		var requestSelect = function(p, btn) {
+			btn.disabled = true;
+			callSelect(p.ssid).then(function(r) {
+				if (r && r.ok == 1) { ui.addNotification(null, E('p', {}, _('正在切换到「%s」…').format(p.ssid))); return; }
+				if (r && r.code == 'not_visible') {
+					/* ui.showModal(title, children, ...classes): buttons live inside children (LuCI >= 23) */
+					ui.showModal(_('「%s」当前不在范围').format(p.ssid), [
+						E('p', {}, r.error),
+						E('p', { 'class': 'f50p-sub' }, _('如果只是暂时搜不到，或你确定要切过去，可以点「仍要切换」。')),
+						E('div', { 'class': 'button-row' }, [
+							E('button', { 'class': 'btn', 'click': function() { ui.hideModal(); btn.disabled = false; } }, _('取消')),
+							E('button', { 'class': 'btn cbi-button-positive', 'click': function() {
+								ui.hideModal();
+								callSelect(p.ssid, true).then(function(r2) { ui.addNotification(null, E('p', {}, r2 && r2.ok ? _('正在切换到「%s」…').format(p.ssid) : _('切换失败：' + ((r2 && r2.error) || '')))); });
+							} }, _('仍要切换'))
+						])
+					]);
+					return;
+				}
+				ui.addNotification(null, E('p', {}, _('切换失败：' + ((r && r.error) || ''))));
+				btn.disabled = false;
+			}, function() { btn.disabled = false; });
+		};
+
+		/* Fill the form from a profile / scan entry (editing keeps the stored key when left blank). */
+		var editing = null;
+		var fillForm = function(p, hasKey) {
+			editing = p.ssid;
+			fSsid.value = p.ssid;
+			fName.value = p.name || '';
+			fEnc.value = p.encryption || 'psk2';
+			fBand.value = p.band || 'any';
+			fPrio.value = (p.priority != null) ? p.priority : 100;
+			fKey.value = '';
+			fKey.placeholder = hasKey ? '留空保持已保存的密码' : '密码 8~63 位';
+			submitBtn.textContent = hasKey ? '保存修改' : '添加 / 更新档案';
+			window.scrollTo({ top: profCard.offsetTop - 10, behavior: 'smooth' });
+			fKey.focus();
+		};
+
 		profiles.forEach(function(p) {
 			var isActive = (p.ssid == sta.ssid);
 			list.appendChild(E('div', { 'class': 'f50p-row' + (isActive ? ' active' : '') }, [
@@ -147,9 +190,10 @@ return view.extend({
 				isActive ? badge('使用中', 'ok') : (p.enabled ? badge('已记忆') : badge('停用')),
 				E('div', { 'class': 'muted' }, isActive ? '-' : ''),
 				E('div', { 'class': 'f50p-actions', 'style': 'margin:0' }, [
-					E('button', { 'class': 'f50p-btn primary', 'disabled': isActive, 'click': function(ev) { ev.target.disabled = true; callSelect(p.ssid).then(function(r) { ui.addNotification(null, E('p', {}, r && r.ok ? _('正在切换到「%s」…').format(p.ssid) : _('切换失败：' + ((r && r.error) || '')))); }); } }, '切换'),
+					E('button', Object.assign({ 'class': 'f50p-btn primary', 'click': function(ev) { requestSelect(p, ev.target); } }, isActive ? { 'disabled': 'disabled' } : {}), '切换'),
+					E('button', { 'class': 'f50p-btn', 'click': function() { fillForm(p, p.has_key); } }, '编辑'),
 					E('button', { 'class': 'f50p-btn', 'click': function(ev) { ev.target.disabled = true; callSave({ ssid: p.ssid, enabled: !p.enabled }).then(function() { location.reload(); }); } }, p.enabled ? '停用' : '启用'),
-					E('button', { 'class': 'f50p-btn danger', 'click': function(ev) { ev.target.disabled = true; ui.showModal(_('删除档案'), [ E('p', {}, _('确定忘记「%s」？只删除档案，不影响当前连接。').format(p.ssid)) ], [ E('button', { 'class': 'btn' }, _('取消')), E('button', { 'class': 'btn cbi-button-negative', 'click': function() { ui.hideModal(); callRemove(p.ssid).then(function() { location.reload(); }); } }, _('删除')) ]); } }, '忘记')
+					E('button', { 'class': 'f50p-btn danger', 'click': function(ev) { ev.target.disabled = true; ui.showModal(_('删除档案'), [ E('p', {}, _('确定忘记「%s」？只删除档案，不影响当前连接。').format(p.ssid)), E('div', { 'class': 'button-row' }, [ E('button', { 'class': 'btn', 'click': function() { ui.hideModal(); ev.target.disabled = false; } }, _('取消')), E('button', { 'class': 'btn cbi-button-negative', 'click': function() { ui.hideModal(); callRemove(p.ssid).then(function() { location.reload(); }); } }, _('删除')) ]) ]); } }, '忘记')
 				])
 			]));
 		});
@@ -170,13 +214,12 @@ return view.extend({
 			E('div', { 'class': 'f50p-field' }, [ E('label', { 'class': 'f50p-label' }, '频段'), fBand ]),
 			E('div', { 'class': 'f50p-field' }, [ E('label', { 'class': 'f50p-label' }, '优先级（小者优先）'), fPrio ])
 		]));
-		profCard.appendChild(E('div', { 'class': 'f50p-actions' }, [
-			E('button', { 'class': 'f50p-btn primary', 'click': function(ev) {
+		var submitBtn = E('button', { 'class': 'f50p-btn primary', 'click': function(ev) {
 				ev.target.disabled = true;
 				callSave({ ssid: fSsid.value.trim(), key: fKey.value, encryption: fEnc.value, band: fBand.value, priority: fPrio.value, name: fName.value.trim(), enabled: true })
 					.then(function(r) { if (!(r && r.ok)) { ui.addNotification(null, E('p', {}, _('保存失败：' + ((r && r.error) || '')))); ev.target.disabled = false; return; } location.reload(); });
-			} }, '添加 / 更新档案')
-		]));
+			} }, '添加 / 更新档案');
+		profCard.appendChild(E('div', { 'class': 'f50p-actions' }, [ submitBtn ]));
 		container.appendChild(profCard);
 
 		/* ---------------- scan ---------------- */
@@ -193,14 +236,11 @@ return view.extend({
 					var meta = (s.enc_label || '') + ' · ' + (s.band == '5g' ? '5 GHz' : '2.4 GHz') + ' · ch' + s.channel + ' · ' + s.signal + ' dBm';
 					if (s.known) meta += ' · 已记忆' + (s.profile_name ? ('（' + s.profile_name + '）') : '');
 					var fill = E('button', { 'class': 'f50p-btn', 'click': function() {
-						fSsid.value = s.ssid;
-						fEnc.value = s.encryption || 'psk2';
-						fBand.value = s.band || 'any';
-						fKey.value = '';
-						fName.value = s.known ? (s.profile_name || '') : '';
-						fKey.focus();
-						window.scrollTo({ top: profCard.offsetTop - 10, behavior: 'smooth' });
-					} }, s.known ? '更新密码' : '填入表单');
+						var kp = profiles.filter(function(x) { return x.ssid == s.ssid; })[0];
+						/* known SSID: edit the stored profile (name/band/priority kept), type a new key to update it;
+						 * unknown: pre-fill what the scan saw */
+						fillForm(kp || { ssid: s.ssid, encryption: s.encryption || 'psk2', band: s.band || 'any', priority: s.profile_priority }, !!(kp && kp.has_key));
+					} }, (function() { var k = profiles.filter(function(x) { return x.ssid == s.ssid; })[0]; return k ? '编辑 / 更新密码' : '填入表单'; })());
 					scanList.appendChild(E('div', { 'class': 'f50p-scan' + (s.known ? ' known' : '') }, [
 						E('div', {}, [ E('div', { 'class': 'mono' }, s.ssid), E('div', { 'class': 'muted' }, meta) ]),
 						fill

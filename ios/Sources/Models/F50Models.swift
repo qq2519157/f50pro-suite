@@ -150,16 +150,29 @@ struct WifiProfilesStatus: Equatable, Sendable {
     var error: String = ""
 
     var isCellOnly: Bool { routeMode == "cell_only" }
+    /// Agent state only; auto-select itself is a Toggle in the UI.
     var agentLabel: String {
         if !checked { return "检测中" }
         if !available { return "未安装" }
         if !agentRunning { return "守护未运行" }
-        return autoSelect ? "自动选网已开启" : "自动选网已关闭"
+        return "守护运行中"
     }
 
     func isBackingOff(_ ssid: String) -> Bool {
         (backoffUntil[ssid] ?? 0) > now
     }
+}
+
+/// Result of a manual `select`: the router checks visibility first unless forced.
+enum WifiProfileSelectOutcome: Equatable, Sendable {
+    case switching(to: String)
+    case notVisible(message: String)
+}
+
+/// Pending "switch anyway?" confirmation for a profile that is currently not in range.
+struct WifiProfileSwitchPrompt: Equatable, Sendable {
+    let ssid: String
+    let message: String
 }
 
 enum RouteMode: String, CaseIterable, Identifiable, Sendable {

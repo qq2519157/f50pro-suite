@@ -100,6 +100,8 @@ final class F50Store {
     var wifiProfiles = WifiProfilesStatus()
     var isLoadingWifiProfiles: Bool = false
     var isWifiProfilesBusy: Bool = false
+    /// Set when a manual switch targets a profile that is not in range; the UI asks before forcing it.
+    var wifiProfilesConfirmSwitch: WifiProfileSwitchPrompt?
 
     // MARK: - Busy & Feedback State
     var isTogglingProxy: Bool = false
@@ -442,17 +444,25 @@ final class F50Store {
         }
     }
 
-    func selectWifiProfile(_ ssid: String) async {
+    /// Manual switch. Without `force` the router checks visibility first and we ask the user when the
+    /// profile is not in range (a switch to an absent network costs the 25 s fail-safe AP + recovery).
+    func selectWifiProfile(_ ssid: String, force: Bool = false) async {
         guard connectionState == .connected, !isWifiProfilesBusy else { return }
         isWifiProfilesBusy = true
         defer { isWifiProfilesBusy = false }
         hapticImpactTrigger += 1
         do {
-            let target = try await api.selectWifiProfile(ssid: ssid)
-            showToast("正在切换到「\(target)」（25 秒防失联保护生效）")
-            try? await Task.sleep(for: .seconds(3))
-            await refreshSnapshotSilently()
-            await refreshWifiProfiles()
+            switch try await api.selectWifiProfile(ssid: ssid, force: force) {
+            case .notVisible(let message):
+                wifiProfilesConfirmSwitch = WifiProfileSwitchPrompt(ssid: ssid, message: message)
+                hapticSelectionTrigger += 1
+            case .switching(let target):
+                wifiProfilesConfirmSwitch = nil
+                showToast("正在切换到「\(target)」（25 秒防失联保护生效）")
+                try? await Task.sleep(for: .seconds(3))
+                await refreshSnapshotSilently()
+                await refreshWifiProfiles()
+            }
         } catch {
             showToast("切换失败：\(error.localizedDescription)", isError: true)
         }
