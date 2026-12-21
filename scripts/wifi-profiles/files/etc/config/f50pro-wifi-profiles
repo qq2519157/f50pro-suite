@@ -1,0 +1,7 @@
+# Remembered uplink Wi-Fi profiles for the F50 Pro repeater (managed by luci-app-f50pro-wifi-profiles
+# or the 3D console / iOS / Android clients). Passwords are stored here like wireless.wwan_sta.key.
+config globals 'globals'
+	option auto_select '1'
+	option min_signal '-80'
+	option cooldown_sec '120'
+

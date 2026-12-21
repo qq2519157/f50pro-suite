@@ -1,0 +1,13 @@
+{
+	"admin/network/wifi-profiles": {
+		"title": "已记忆 Wi-Fi",
+		"order": 17,
+		"action": {
+			"type": "view",
+			"path": "network/wifi-profiles"
+		},
+		"depends": {
+			"acl": [ "luci-app-f50pro-wifi-profiles" ]
+		}
+	}
+}

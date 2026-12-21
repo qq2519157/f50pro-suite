@@ -585,6 +585,11 @@ struct ProNetworkTab: View {
                 .padding(14)
                 .liquidGlassRounded(22)
 
+                // Remembered uplink Wi-Fi profiles + auto-select (ubus f50pro-wifi-profiles)
+                if !(store.wifiProfiles.checked && !store.wifiProfiles.available) {
+                    WifiProfilesCard(store: store)
+                }
+
                 // Hotspot SSID & Password Editor
                 VStack(alignment: .leading, spacing: 10) {
                     sectionHeader("本机 Wi-Fi 热点配置", trailing: "\(store.snapshot.apBand) · CH \(store.snapshot.apChannel)")
@@ -618,6 +623,354 @@ struct ProNetworkTab: View {
             }
             .padding(.horizontal, 16)
         }
+    }
+}
+
+// MARK: - 网络 · 已记忆上级 Wi-Fi 档案（ubus `f50pro-wifi-profiles`，scripts/wifi-profiles 模块）
+
+private enum WifiProfileAction { case select, edit, forget }
+
+private struct WifiProfileEditor: Identifiable {
+    let id = UUID()
+    let existing: WifiProfile?
+}
+
+struct WifiProfilesCard: View {
+    @Bindable var store: F50Store
+    @State private var editor: WifiProfileEditor?
+    @State private var confirmForget: WifiProfile?
+
+    private var wp: WifiProfilesStatus { store.wifiProfiles }
+    private var busy: Bool { store.isWifiProfilesBusy }
+
+    static func timeString(_ ts: Int) -> String {
+        guard ts > 0 else { return "-" }
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: TimeInterval(ts)))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("已记忆上级 Wi-Fi")
+                        .font(.subheadline.weight(.bold))
+                    Text(wp.isCellOnly
+                         ? "当前「纯 5G 流量」模式：自动选网暂停，手动切换会被拒绝"
+                         : "家里 / 公司各记一组，掉线后自动切到信号最好的已记忆网络；都没有就走 5G")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if store.isLoadingWifiProfiles {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button { Task { await store.refreshWifiProfiles() } } label: { Image(systemName: "arrow.clockwise") }
+                        .nativeGlassButton()
+                }
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: wp.agentRunning ? (wp.autoSelect ? "checkmark.circle.fill" : "pause.circle") : "exclamationmark.triangle.fill")
+                Text(wp.agentLabel)
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(wp.agentRunning ? (wp.autoSelect ? Color.green : Color.secondary) : Color.orange)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Color.primary.opacity(0.06)))
+
+            HStack(spacing: 10) {
+                Button {
+                    Task { await store.captureCurrentWifiProfile() }
+                } label: {
+                    Label("记住当前", systemImage: "bookmark.fill")
+                }
+                .nativeGlassButton()
+                .disabled(busy || wp.staSSID.isEmpty)
+
+                Button {
+                    editor = WifiProfileEditor(existing: nil)
+                } label: {
+                    Label("添加", systemImage: "plus")
+                }
+                .nativeGlassButton()
+                .disabled(busy)
+
+                Button {
+                    Task { await store.setWifiProfilesAutoSelect(!wp.autoSelect) }
+                } label: {
+                    if busy { ProgressView() } else { Text(wp.autoSelect ? "自动选网：开" : "自动选网：关") }
+                }
+                .nativeGlassButton(prominent: wp.autoSelect)
+                .disabled(busy)
+            }
+
+            if wp.profiles.isEmpty {
+                Text("还没有已记忆的上级 Wi-Fi。连上一个后点「记住当前」，或点「添加」填家里 / 公司两组。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            } else {
+                ForEach(wp.profiles) { p in
+                    WifiProfileRow(
+                        profile: p,
+                        isActive: p.ssid == wp.staSSID,
+                        isBackingOff: wp.isBackingOff(p.ssid),
+                        backoffUntil: wp.backoffUntil[p.ssid] ?? 0,
+                        busy: busy
+                    ) { action in
+                        switch action {
+                        case .select: Task { await store.selectWifiProfile(p.ssid) }
+                        case .edit: editor = WifiProfileEditor(existing: p)
+                        case .forget: confirmForget = p
+                        }
+                    }
+                }
+            }
+
+            if let ls = wp.lastSwitch, ls.ts > 0 {
+                Text("最近切换：\(ls.from.isEmpty ? "-" : ls.from) → \(ls.to.isEmpty ? "-" : ls.to)（\(ls.source == "auto" ? "自动" : "手动") · \(Self.timeString(ls.ts))\(ls.failed ? " · 失败：\(ls.error)" : "")）")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+            }
+            if !wp.error.isEmpty {
+                Text("读取档案失败：\(wp.error)").font(.caption2).foregroundStyle(.orange)
+            }
+        }
+        .padding(14)
+        .liquidGlassRounded(22)
+        .task { await store.refreshWifiProfiles() }
+        .sheet(item: $editor) { WifiProfileEditSheet(store: store, existing: $0.existing) }
+        .confirmationDialog(
+            "忘记「\(confirmForget?.ssid ?? "")」？只删除档案，不会断开当前连接。",
+            isPresented: Binding(get: { confirmForget != nil }, set: { if !$0 { confirmForget = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("忘记", role: .destructive) {
+                if let p = confirmForget { Task { await store.removeWifiProfile(p.ssid) } }
+                confirmForget = nil
+            }
+            Button("取消", role: .cancel) { confirmForget = nil }
+        }
+    }
+}
+
+private struct WifiProfileRow: View {
+    let profile: WifiProfile
+    let isActive: Bool
+    let isBackingOff: Bool
+    let backoffUntil: Int
+    let busy: Bool
+    let action: (WifiProfileAction) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(profile.ssid)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                if isActive {
+                    Text("当前上级")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.cyan.opacity(0.15), in: Capsule())
+                        .foregroundStyle(.cyan)
+                }
+                if !profile.enabled {
+                    Text("已停用")
+                        .font(.caption2)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                }
+                Spacer()
+                Text("P\(profile.priority)")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+            }
+            Text([
+                profile.name.isEmpty ? nil : profile.name,
+                profile.encryptionLabel,
+                profile.bandLabel,
+                (profile.encryption != "none" && !profile.hasKey) ? "缺密码" : nil,
+                isBackingOff ? "退避至 \(WifiProfilesCard.timeString(backoffUntil))" : nil,
+            ].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            HStack(spacing: 10) {
+                Button {
+                    action(.select)
+                } label: {
+                    if busy { ProgressView() } else { Label("切换", systemImage: "arrow.triangle.swap") }
+                }
+                .nativeGlassButton(prominent: !isActive)
+                .disabled(isActive || busy || !profile.enabled)
+                Button {
+                    action(.edit)
+                } label: {
+                    Label("编辑", systemImage: "slider.horizontal.3")
+                }
+                .nativeGlassButton()
+                Button(role: .destructive) {
+                    action(.forget)
+                } label: {
+                    Label("忘记", systemImage: "bookmark.slash")
+                }
+                .nativeGlassButton()
+                .disabled(busy)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(11)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isActive ? Color.cyan.opacity(0.08) : Color.primary.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(isActive ? Color.cyan.opacity(0.45) : Color.primary.opacity(0.07), lineWidth: isActive ? 1.2 : 0.6)
+        )
+    }
+}
+
+struct WifiProfileEditSheet: View {
+    @Bindable var store: F50Store
+    let existing: WifiProfile?
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var ssid: String = ""
+    @State private var key: String = ""
+    @State private var name: String = ""
+    @State private var encryption: String = "psk2"
+    @State private var band: String = "any"
+    @State private var priority: Int = 100
+    @State private var enabled: Bool = true
+
+    private var isNew: Bool { existing == nil }
+    private var keyValid: Bool { encryption == "none" || !isNew || (key.count >= 8 && key.count <= 63) }
+    private var trimmedSSID: String { ssid.trimmingCharacters(in: .whitespaces) }
+    private var canSave: Bool {
+        !trimmedSSID.isEmpty && trimmedSSID.count <= 32 && keyValid && name.count <= 24 && !store.isWifiProfilesBusy
+    }
+
+    private static let encodings: [(value: String, label: String)] = [
+        ("psk2", "WPA2"), ("sae-mixed", "WPA2 / WPA3"), ("sae", "WPA3"), ("psk", "WPA"), ("psk-mixed", "WPA / WPA2"), ("none", "开放网络"),
+    ]
+    private static let bands: [(value: String, label: String)] = [
+        ("any", "自动（2.4G / 5G 均可）"), ("5g", "仅 5 GHz"), ("2g", "仅 2.4 GHz"),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        fieldLabel(isNew ? "Wi-Fi 名称（SSID）" : "Wi-Fi 名称（不可改）")
+                        GlassWell(cornerRadius: 12) {
+                            TextField("例如 Xiaomi_8AC5_5G_Game", text: $ssid)
+                                .textContentType(.none)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .padding(11)
+                                .disabled(!isNew)
+                        }
+                        if encryption != "none" {
+                            fieldLabel(isNew ? "密码（8 ~ 63 位）" : "新密码（留空保持已保存的密码）")
+                            GlassWell(cornerRadius: 12) {
+                                SecureField(isNew ? "Wi-Fi 密码" : "••••••••", text: $key)
+                                    .padding(11)
+                            }
+                            if !keyValid {
+                                Text("密码长度需为 8 ~ 63 位").font(.caption2).foregroundStyle(.orange)
+                            }
+                        }
+                        fieldLabel("备注")
+                        GlassWell(cornerRadius: 12) {
+                            TextField("如：家 / 公司 / 酒店", text: $name)
+                                .padding(11)
+                        }
+                    }
+                    .padding(13)
+                    .liquidGlassRounded(18)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        fieldLabel("加密方式")
+                        Picker("加密方式", selection: $encryption) {
+                            ForEach(Self.encodings, id: \.value) { Text($0.label).tag($0.value) }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        fieldLabel("频段")
+                        Picker("频段", selection: $band) {
+                            ForEach(Self.bands, id: \.value) { Text($0.label).tag($0.value) }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(13)
+                    .liquidGlassRounded(18)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Stepper(value: $priority, in: 0...9999, step: 10) {
+                            HStack {
+                                Text("优先级（数字小者先试，同级取信号最强）").font(.caption)
+                                Spacer()
+                                Text("P\(priority)").font(.caption.monospaced())
+                            }
+                        }
+                        Toggle("参与自动选网", isOn: $enabled)
+                    }
+                    .padding(13)
+                    .liquidGlassRounded(18)
+
+                    Button {
+                        let profile = WifiProfile(
+                            ssid: trimmedSSID,
+                            name: name.trimmingCharacters(in: .whitespaces),
+                            encryption: encryption,
+                            band: band,
+                            priority: priority,
+                            enabled: enabled,
+                            hasKey: existing?.hasKey ?? !key.isEmpty
+                        )
+                        let newKey = isNew ? key : (key.isEmpty ? nil : key)
+                        Task {
+                            if await store.saveWifiProfile(profile, key: newKey, isNew: isNew) { dismiss() }
+                        }
+                    } label: {
+                        if store.isWifiProfilesBusy { ProgressView().frame(maxWidth: .infinity) } else {
+                            Text(isNew ? "添加档案" : "保存修改").frame(maxWidth: .infinity)
+                        }
+                    }
+                    .nativeGlassButton(prominent: true)
+                    .disabled(!canSave)
+                }
+                .padding(16)
+            }
+            .navigationTitle(isNew ? "添加已记忆 Wi-Fi" : "编辑档案")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
+            .onAppear {
+                if let p = existing {
+                    ssid = p.ssid; name = p.name; encryption = p.encryption; band = p.band
+                    priority = p.priority; enabled = p.enabled
+                } else {
+                    priority = min((store.wifiProfiles.profiles.map(\.priority).max() ?? 90) + 10, 9999)
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationCornerRadius(28)
+    }
+
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
     }
 }
 

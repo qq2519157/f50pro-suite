@@ -1,0 +1,469 @@
+#!/usr/bin/ucode
+/*
+ * f50pro-wifi-profiles — remembered uplink Wi-Fi profiles for the F50 Pro repeater.
+ *
+ * ubus object "f50pro-wifi-profiles" (exec plugin, same style as the kit's f50pro-repeater):
+ *   status / list / save / remove / capture_current / select / set_auto / scan / auto_select
+ *
+ * Auto-select is deliberately conservative: it only acts when the repeater watchdog has already
+ * reported that the saved SSID is gone (fallback_ap/ssid_absent or sta_timeout, or repeated
+ * failures), never in cell_only mode, never inside the post-switch cooldown, and with a per-SSID
+ * backoff so two visible-but-unreachable networks cannot make it thrash. The actual association
+ * is always delegated to f50pro-repeater.connect so radio band/channel, wwan metric and the
+ * 25 s fail-safe AP fallback behave exactly as in the kit's UI.
+ */
+'use strict';
+
+import * as fs from 'fs';
+import * as ubus from 'ubus';
+import * as uci from 'uci';
+
+const CFG = 'f50pro-wifi-profiles';
+const REP_STATE = '/tmp/run/f50pro-repeater.state';
+const AGENT_STATE = '/tmp/run/f50pro-wifi-profiles.state';
+const DM_FILE = '/etc/f50pro-data-mode';
+const ALLOWED_ENC = ['none', 'psk', 'psk2', 'psk-mixed', 'sae', 'sae-mixed'];
+
+function read_cmd(cmd) {
+    let p = fs.popen(cmd, 'r');
+    if (!p) return '';
+    let out = p.read('all') || '';
+    p.close();
+    return out;
+}
+
+function now_ts() {
+    /* this ucode build has no `time` module; the shell clock is good enough for cooldowns */
+    return int(trim(read_cmd('date +%s')));
+}
+
+function read_kv_file(path) {
+    let res = {};
+    let txt = fs.readfile(path) || '';
+    for (let line in split(txt, '\n')) {
+        let idx = index(line, '=');
+        if (idx > 0) res[substr(line, 0, idx)] = trim(substr(line, idx + 1));
+    }
+    return res;
+}
+
+function parse_bool(v, fallback) {
+    if (v == null) return fallback;
+    if (type(v) == 'string') {
+        let s = lc(trim(v));
+        if (s == '' || s == '0' || s == 'false' || s == 'off' || s == 'no') return false;
+        return true;
+    }
+    return !!v;
+}
+
+function has_ctrl(s) {
+    s = sprintf('%s', s);
+    return index(s, '\n') >= 0 || index(s, '\r') >= 0 || index(s, chr(0)) >= 0;
+}
+
+function read_globals(c) {
+    let g = {
+        auto_select: (c.get(CFG, 'globals', 'auto_select') != '0'),
+        min_signal: int(c.get(CFG, 'globals', 'min_signal') || '-80'),
+        cooldown_sec: int(c.get(CFG, 'globals', 'cooldown_sec') || '120')
+    };
+    return g;
+}
+
+function norm_band(b) {
+    b = lc(trim(sprintf('%s', b || '')));
+    if (b == '5g' || b == '2g') return b;
+    return 'any';
+}
+
+function read_profiles(c, with_keys) {
+    let out = [];
+    c.foreach(CFG, 'profile', (s) => {
+        let ssid = s.ssid || '';
+        if (length(ssid) == 0) return;
+        push(out, {
+            section: s['.name'],
+            ssid: ssid,
+            name: s.name || '',
+            encryption: s.encryption || 'psk2',
+            band: norm_band(s.band),
+            priority: int(s.priority || '100'),
+            enabled: (s.enabled != '0'),
+            has_key: length(s.key || '') > 0,
+            key: with_keys ? (s.key || '') : null
+        });
+    });
+    sort(out, (a, b) => (a.priority - b.priority) || (a.ssid < b.ssid ? -1 : (a.ssid > b.ssid ? 1 : 0)));
+    return out;
+}
+
+function find_profile(c, ssid, with_keys) {
+    for (let p in read_profiles(c, with_keys)) if (p.ssid == ssid) return p;
+    return null;
+}
+
+function current_sta(c) {
+    let sta = null;
+    c.foreach('wireless', 'wifi-iface', (s) => {
+        if (s.device == 'radio0' && s.mode == 'sta' && (!sta || s['.name'] == 'wwan_sta')) sta = s;
+    });
+    if (!sta) return { present: false, ssid: '', key: '', encryption: 'psk2', band: 'any', enabled: false };
+    return {
+        present: true,
+        ssid: sta.ssid || '',
+        key: sta.key || '',
+        encryption: sta.encryption || 'psk2',
+        band: norm_band(sta.f50pro_band || 'any'),
+        enabled: (sta.disabled != '1')
+    };
+}
+
+function repeater_status() {
+    let conn = ubus.connect();
+    let st = null;
+    try { st = conn.call('f50pro-repeater', 'status', {}); } catch (e) {}
+    conn.disconnect();
+    return st || {};
+}
+
+function route_mode_of(rep) {
+    let saved = trim(fs.readfile(DM_FILE) || '');
+    if (saved == 'wifi_only' || saved == 'cell_only') return saved;
+    return rep.route_mode || (saved || 'wifi_first');
+}
+
+function read_agent_state() {
+    let st = {};
+    try { st = json(fs.readfile(AGENT_STATE) || '{}') || {}; } catch (e) { st = {}; }
+    if (type(st) != 'object') st = {};
+    if (type(st.backoff) != 'object') st.backoff = {};
+    return st;
+}
+
+function write_agent_state(st) {
+    fs.writefile(AGENT_STATE, sprintf('%J\n', st));
+    return st;
+}
+
+function agent_pid() {
+    /* procd runs the agent as "/bin/sh /usr/libexec/f50pro-wifi-profiles-agent", so pidof cannot see
+     * the script name; trust the pidfile only while /proc/<pid>/cmdline still names the agent. */
+    let pid = trim(fs.readfile('/tmp/run/f50pro-wifi-profiles.pid') || '');
+    if (!match(pid, /^[0-9]+$/)) return 0;
+    let cmd = read_cmd("cat /proc/" + pid + "/cmdline 2>/dev/null | tr '\\000' ' '");
+    if (index(cmd, 'f50pro-wifi-profiles-agent') < 0) return 0;
+    return int(pid);
+}
+
+/* ------------------------------------------------------------------ methods */
+
+function do_status() {
+    let c = uci.cursor();
+    let g = read_globals(c);
+    let sta = current_sta(c);
+    let rep = repeater_status();
+    let profiles = read_profiles(c, false);
+    let ag = read_agent_state();
+    let now = now_ts();
+    let active = null;
+    for (let p in profiles) if (p.ssid == sta.ssid) active = p;
+    return {
+        ok: 1,
+        installed: true,
+        auto_select: g.auto_select,
+        min_signal: g.min_signal,
+        cooldown_sec: g.cooldown_sec,
+        route_mode: route_mode_of(rep),
+        repeater_mode: rep.repeater_mode || '',
+        sta: {
+            configured: sta.present && length(sta.ssid) > 0,
+            enabled: sta.enabled,
+            ssid: sta.ssid,
+            connected: !!(rep.sta && rep.sta.connected),
+            signal: (rep.sta && rep.sta.signal != null) ? rep.sta.signal : null,
+            band: (rep.sta && rep.sta.band) ? rep.sta.band : sta.band
+        },
+        active_profile: active ? active.ssid : null,
+        profiles: profiles,
+        agent: {
+            running: agent_pid() > 0,
+            pid: agent_pid(),
+            last_switch: ag.last_switch || null,
+            last_scan: ag.last_scan || null,
+            last_result: ag.last_result || null,
+            cooldown_until: (ag.last_switch && ag.last_switch.ts) ? (int(ag.last_switch.ts) + g.cooldown_sec) : 0,
+            backoff: ag.backoff || {}
+        },
+        now: now
+    };
+}
+
+function do_list() {
+    let c = uci.cursor();
+    return { ok: 1, profiles: read_profiles(c, false) };
+}
+
+function do_save(args) {
+    let ssid = trim(sprintf('%s', args.ssid || ''));
+    if (length(ssid) < 1 || length(ssid) > 32) return { ok: 0, error: 'Wi-Fi 名称不能为空且不超过 32 字节' };
+    if (has_ctrl(ssid)) return { ok: 0, error: 'Wi-Fi 名称不能包含换行符' };
+    let enc = args.encryption || 'psk2';
+    if (index(ALLOWED_ENC, enc) < 0) return { ok: 0, error: '不支持的加密方式' };
+    let key = args.key;
+    if (key != null && has_ctrl(key)) return { ok: 0, error: '密码不能包含换行符' };
+    let c = uci.cursor();
+    if (!c.get(CFG, 'globals')) {
+        c.set(CFG, 'globals', 'globals');
+        c.set(CFG, 'globals', 'auto_select', '1');
+        c.commit(CFG);
+    }
+    let existing = find_profile(c, ssid, true);
+    let key_s = (type(key) == 'string') ? key : null;
+    if (enc != 'none') {
+        if ((key_s == null || length(key_s) == 0) && existing && length(existing.key || '') >= 8)
+            key_s = existing.key; /* keep stored password when editing other fields */
+        if (key_s == null || length(key_s) < 8 || length(key_s) > 63)
+            return { ok: 0, error: '密码长度需为 8 ~ 63 位' };
+    }
+    let name = trim(sprintf('%s', args.name || ''));
+    if (length(name) > 24) name = substr(name, 0, 24);
+    if (has_ctrl(name)) return { ok: 0, error: '备注不能包含换行符' };
+    let section = existing ? existing.section : null;
+    if (!section) {
+        let n = 1;
+        while (c.get(CFG, 'p' + sprintf('%d', n))) n++;
+        section = 'p' + sprintf('%d', n);
+        c.set(CFG, section, 'profile');
+    }
+    c.set(CFG, section, 'ssid', ssid);
+    c.set(CFG, section, 'name', name);
+    c.set(CFG, section, 'encryption', enc);
+    c.set(CFG, section, 'band', (args.band != null) ? norm_band(args.band) : (existing ? existing.band : 'any'));
+    let pr = args.priority;
+    let pr_s = (pr == null) ? '' : trim(sprintf('%s', pr));
+    c.set(CFG, section, 'priority', (pr_s != '' && match(pr_s, /^[0-9]{1,4}$/)) ? pr_s : sprintf('%d', existing ? existing.priority : 100));
+    if (args.enabled != null) c.set(CFG, section, 'enabled', parse_bool(args.enabled, true) ? '1' : '0');
+    else if (!existing) c.set(CFG, section, 'enabled', '1');
+    if (enc == 'none') c.delete(CFG, section, 'key');
+    else c.set(CFG, section, 'key', key_s);
+    c.commit(CFG);
+    return { ok: 1, profile: find_profile(c, ssid, false) };
+}
+
+function do_remove(args) {
+    let ssid = trim(sprintf('%s', args.ssid || ''));
+    if (length(ssid) == 0) return { ok: 0, error: '缺少 ssid' };
+    let c = uci.cursor();
+    let removed = 0;
+    let sections = [];
+    c.foreach(CFG, 'profile', (s) => { if ((s.ssid || '') == ssid) push(sections, s['.name']); });
+    for (let s in sections) { c.delete(CFG, s); removed++; }
+    if (removed) c.commit(CFG);
+    let ag = read_agent_state();
+    if (ag.backoff && ag.backoff[ssid] != null) { delete ag.backoff[ssid]; write_agent_state(ag); }
+    return { ok: 1, removed: removed };
+}
+
+function do_capture_current(args) {
+    let c = uci.cursor();
+    let sta = current_sta(c);
+    if (!sta.present || length(sta.ssid) == 0) return { ok: 0, error: '当前没有已配置的上级 Wi-Fi' };
+    let existing = find_profile(c, sta.ssid, false);
+    let a = { ssid: sta.ssid, encryption: sta.encryption, band: sta.band };
+    /* re-capturing a known SSID only refreshes key/encryption: keep the note, priority and enabled flag */
+    let name = trim(sprintf('%s', (args.name != null) ? args.name : ''));
+    a.name = (name != '') ? name : (existing ? existing.name : '');
+    if (existing) {
+        a.priority = sprintf('%d', existing.priority);
+        a.enabled = existing.enabled ? '1' : '0';
+    }
+    if (length(sta.key) > 0) a.key = sta.key;
+    return do_save(a);
+}
+
+function apply_profile(c, p, source) {
+    if (!p) return { ok: 0, error: '档案不存在' };
+    if (!p.enabled) return { ok: 0, error: '该档案已停用' };
+    if (p.encryption != 'none' && length(p.key || '') < 8) return { ok: 0, error: '该档案没有保存密码，请先编辑补全' };
+    let before = current_sta(c);
+    let conn = ubus.connect();
+    let res = null;
+    try {
+        res = conn.call('f50pro-repeater', 'connect', {
+            ssid: p.ssid, key: p.key || '', encryption: p.encryption,
+            band: (p.band == 'any') ? ((before.band == '5g' || before.band == '2g') ? before.band : '5g') : p.band,
+            channel: 'auto'
+        });
+    } catch (e) {
+        res = { ok: 0, error: 'connect 调用失败: ' + e };
+    }
+    conn.disconnect();
+    let ag = read_agent_state();
+    ag.last_switch = {
+        ts: now_ts(), source: source, from: before.ssid, to: p.ssid,
+        result: (res && res.ok == 1) ? 'sent' : 'error',
+        error: (res && res.error) ? res.error : ''
+    };
+    ag.last_result = ag.last_switch;
+    write_agent_state(ag);
+    return (res && res.ok == 1) ? { ok: 1, switching_to: p.ssid, from: before.ssid } : { ok: 0, error: (res && res.error) ? res.error : '连接请求失败' };
+}
+
+function do_select(args) {
+    let ssid = trim(sprintf('%s', args.ssid || ''));
+    let c = uci.cursor();
+    let p = find_profile(c, ssid, true);
+    if (!p) return { ok: 0, error: '未找到该 Wi-Fi 档案' };
+    return apply_profile(c, p, 'manual');
+}
+
+function do_set_auto(args) {
+    let c = uci.cursor();
+    if (!c.get(CFG, 'globals')) { c.set(CFG, 'globals', 'globals'); }
+    let v = parse_bool(args.enabled, true);
+    c.set(CFG, 'globals', 'auto_select', v ? '1' : '0');
+    c.commit(CFG);
+    return { ok: 1, auto_select: v };
+}
+
+function do_scan() {
+    let c = uci.cursor();
+    let profiles = read_profiles(c, false);
+    let conn = ubus.connect();
+    let raw = null;
+    try { raw = conn.call('f50pro-repeater', 'scan', {}); } catch (e) {}
+    conn.disconnect();
+    let results = (raw && type(raw.results) == 'array') ? raw.results : [];
+    let visible = [];
+    for (let r in results) {
+        let prof = null;
+        for (let p in profiles) {
+            if (p.ssid != r.ssid) continue;
+            if (p.band != 'any' && p.band != r.band) continue;
+            if (!prof || p.priority < prof.priority) prof = p;
+        }
+        r.known = !!prof;
+        r.profile_name = prof ? (prof.name || '') : '';
+        r.profile_priority = prof ? prof.priority : null;
+        r.profile_enabled = prof ? prof.enabled : null;
+        if (prof) push(visible, r.ssid);
+    }
+    let ag = read_agent_state();
+    ag.last_scan = { ts: now_ts(), results: length(results), known_visible: visible };
+    write_agent_state(ag);
+    return { ok: 1, results: results, known_visible: visible, scan_available: (raw != null) };
+}
+
+/* Called by the watchdog agent (every 5 s, under flock). Decides and (maybe) switches. */
+function do_auto_select() {
+    let c = uci.cursor();
+    let g = read_globals(c);
+    let now = now_ts();
+    let ag = read_agent_state();
+    let rep = repeater_status();
+    let sta = current_sta(c);
+    let route_mode = route_mode_of(rep);
+
+    /* clear per-SSID backoff once that SSID is actually connected */
+    if (rep.sta && rep.sta.connected && rep.sta.ssid && ag.backoff[rep.sta.ssid] != null) {
+        delete ag.backoff[rep.sta.ssid];
+        write_agent_state(ag);
+    }
+
+    if (!g.auto_select) return { ok: 1, action: 'none', reason: 'auto_disabled' };
+    if (!sta.present || length(sta.ssid) == 0 || !sta.enabled) return { ok: 1, action: 'none', reason: 'sta_not_configured' };
+    if (route_mode == 'cell_only') return { ok: 1, action: 'none', reason: 'cell_only' };
+    if (rep.sta && rep.sta.connected) return { ok: 1, action: 'none', reason: 'connected' };
+
+    let rs = read_kv_file(REP_STATE);
+    let trigger = (rs.MODE == 'fallback_ap' && (rs.REASON == 'ssid_absent' || rs.REASON == 'sta_timeout'))
+        || int(rs.CONSEC_FAILS || '0') >= 3;
+    if (!trigger) return { ok: 1, action: 'none', reason: 'watchdog_not_concerned', mode: rs.MODE, reason_detail: rs.REASON || '' };
+
+    if (ag.last_switch && ag.last_switch.ts && (now - int(ag.last_switch.ts)) < g.cooldown_sec)
+        return { ok: 1, action: 'none', reason: 'cooldown', seconds_left: (int(ag.last_switch.ts) + g.cooldown_sec - now) };
+
+    let profiles = read_profiles(c, true);
+    let candidates = [];
+    for (let p in profiles) {
+        if (!p.enabled) continue;
+        if (p.encryption != 'none' && length(p.key || '') < 8) continue;
+        let bo = ag.backoff[p.ssid];
+        if (bo && int(bo.until || '0') > now) continue;
+        push(candidates, p);
+    }
+    if (length(candidates) == 0) return { ok: 1, action: 'none', reason: 'no_candidates' };
+
+    let scan = do_scan();
+    if (!scan.scan_available) return { ok: 1, action: 'none', reason: 'scan_unavailable' };
+    let best = null, best_rssi = -1000;
+    for (let p in candidates) {
+        for (let r in scan.results) {
+            if (r.ssid != p.ssid) continue;
+            if (p.band != 'any' && p.band != r.band) continue;
+            if (int(r.signal || -100) < g.min_signal) continue;
+            if (!best || p.priority < best.priority || (p.priority == best.priority && int(r.signal) > best_rssi)) {
+                best = p; best_rssi = int(r.signal || -100);
+            }
+        }
+    }
+    ag.last_result = { ts: now, reason: trigger ? 'watchdog' : '', candidates: length(candidates), known_visible: scan.known_visible, best: best ? best.ssid : '' };
+    if (!best) { write_agent_state(ag); return { ok: 1, action: 'none', reason: 'no_known_visible', known_visible: scan.known_visible }; }
+    if (best.ssid == sta.ssid) { write_agent_state(ag); return { ok: 1, action: 'none', reason: 'current_visible', best_rssi: best_rssi }; }
+
+    /* the saved SSID failed: back it off exponentially (2,4,8… min, cap 30 min) */
+    let cur_bo = ag.backoff[sta.ssid] || { fails: 0 };
+    cur_bo.fails = int(cur_bo.fails || '0') + 1;
+    let mins = 2;
+    for (let i = 1; i < cur_bo.fails; i++) mins = mins * 2;
+    if (mins > 30) mins = 30;
+    cur_bo.until = now + mins * 60;
+    ag.backoff[sta.ssid] = cur_bo;
+    write_agent_state(ag);
+
+    let res = apply_profile(c, best, 'auto');
+    if (res.ok == 1) { ag = read_agent_state(); ag.last_switch.reason_detail = rs.REASON || ''; ag.last_switch.best_rssi = best_rssi; write_agent_state(ag); }
+    res.action = (res.ok == 1) ? 'switch' : 'error';
+    return res;
+}
+
+/* ------------------------------------------------------------------ dispatch */
+
+let action = ARGV[0] || '';
+if (action == 'list') {
+    print(sprintf('%J\n', {
+        status: {}, list: {}, scan: {},
+        save: { ssid: 'String', key: 'String', encryption: 'String', band: 'String', priority: 'String', enabled: 'Boolean', name: 'String' },
+        remove: { ssid: 'String' },
+        capture_current: { name: 'String' },
+        select: { ssid: 'String' },
+        set_auto: { enabled: 'Boolean' },
+        auto_select: {}
+    }));
+    exit(0);
+}
+
+if (action == 'call') {
+    let method = ARGV[1] || '';
+    let input_raw = fs.stdin.read('all') || '{}';
+    let args = {};
+    try { args = json(input_raw) || {}; } catch (e) { args = {}; }
+
+    let res;
+    if (method == 'status') res = do_status();
+    else if (method == 'list') res = do_list();
+    else if (method == 'save') res = do_save(args);
+    else if (method == 'remove') res = do_remove(args);
+    else if (method == 'capture_current') res = do_capture_current(args);
+    else if (method == 'select') res = do_select(args);
+    else if (method == 'set_auto') res = do_set_auto(args);
+    else if (method == 'scan') res = do_scan();
+    else if (method == 'auto_select') res = do_auto_select();
+    else res = { ok: 0, error: 'unknown_method' };
+
+    print(sprintf('%J\n', res));
+    exit(0);
+}
+
+print('{"ok":0,"error":"invalid_action"}\n');

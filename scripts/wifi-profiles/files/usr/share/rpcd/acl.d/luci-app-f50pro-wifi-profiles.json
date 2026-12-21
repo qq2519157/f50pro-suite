@@ -1,0 +1,25 @@
+{
+	"luci-app-f50pro-wifi-profiles": {
+		"description": "F50 Pro 已记忆上级 Wi-Fi 档案与自动选网",
+		"read": {
+			"ubus": {
+				"f50pro-wifi-profiles": [
+					"status",
+					"list",
+					"scan"
+				]
+			}
+		},
+		"write": {
+			"ubus": {
+				"f50pro-wifi-profiles": [
+					"save",
+					"remove",
+					"capture_current",
+					"select",
+					"set_auto"
+				]
+			}
+		}
+	}
+}

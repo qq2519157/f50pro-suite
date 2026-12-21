@@ -83,6 +83,85 @@ struct TailscaleStatus: Equatable, Sendable {
     }
 }
 
+// MARK: - Remembered uplink Wi-Fi profiles (ubus object `f50pro-wifi-profiles`, scripts/wifi-profiles module)
+
+struct WifiProfile: Identifiable, Equatable, Sendable {
+    let ssid: String
+    var name: String = ""
+    /// psk2 | sae-mixed | sae | psk | psk-mixed | none
+    var encryption: String = "psk2"
+    /// 2g | 5g | any
+    var band: String = "any"
+    /// Lower is tried first; equal priority → strongest signal wins.
+    var priority: Int = 100
+    var enabled: Bool = true
+    /// The stored key is never returned by the router; this only tells whether one exists.
+    var hasKey: Bool = false
+
+    var id: String { ssid }
+
+    var encryptionLabel: String {
+        switch encryption {
+        case "none": return "开放"
+        case "psk": return "WPA"
+        case "psk2": return "WPA2"
+        case "psk-mixed": return "WPA/WPA2"
+        case "sae": return "WPA3"
+        case "sae-mixed": return "WPA2/WPA3"
+        default: return encryption
+        }
+    }
+
+    var bandLabel: String {
+        switch band {
+        case "2g": return "2.4 GHz"
+        case "5g": return "5 GHz"
+        default: return "自动频段"
+        }
+    }
+}
+
+struct WifiProfileSwitchRecord: Equatable, Sendable {
+    var ts: Int = 0
+    /// "auto" (watchdog) or "manual"
+    var source: String = ""
+    var from: String = ""
+    var to: String = ""
+    var result: String = ""
+    var error: String = ""
+    var failed: Bool { result == "error" }
+}
+
+struct WifiProfilesStatus: Equatable, Sendable {
+    var checked: Bool = false
+    /// `false` when the `f50pro-wifi-profiles` ubus object is absent (module not installed on the router).
+    var available: Bool = false
+    var autoSelect: Bool = true
+    var agentRunning: Bool = false
+    var routeMode: String = ""
+    var staSSID: String = ""
+    var staConnected: Bool = false
+    var activeProfile: String = ""
+    var profiles: [WifiProfile] = []
+    var lastSwitch: WifiProfileSwitchRecord?
+    /// ssid → backoff deadline (unix seconds); the agent skips these until then.
+    var backoffUntil: [String: Int] = [:]
+    var now: Int = 0
+    var error: String = ""
+
+    var isCellOnly: Bool { routeMode == "cell_only" }
+    var agentLabel: String {
+        if !checked { return "检测中" }
+        if !available { return "未安装" }
+        if !agentRunning { return "守护未运行" }
+        return autoSelect ? "自动选网已开启" : "自动选网已关闭"
+    }
+
+    func isBackingOff(_ ssid: String) -> Bool {
+        (backoffUntil[ssid] ?? 0) > now
+    }
+}
+
 enum RouteMode: String, CaseIterable, Identifiable, Sendable {
     case cellFirst = "cell_first"
     case wifiFirst = "wifi_first"

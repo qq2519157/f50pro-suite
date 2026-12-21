@@ -791,6 +791,102 @@ actor F50ProAPIClient {
         _ = try await ubusCall(object: "tailscale", method: "do_logout", params: [:])
     }
 
+    // MARK: - Remembered uplink Wi-Fi profiles (ubus `f50pro-wifi-profiles`, scripts/wifi-profiles module)
+
+    /// `status` → { auto_select, route_mode, sta{ssid,connected}, active_profile, profiles[], agent{running,last_switch,backoff}, now }
+    func fetchWifiProfilesStatus() async throws -> WifiProfilesStatus {
+        let res = try await ubusCall(object: "f50pro-wifi-profiles", method: "status", params: [:])
+        var st = WifiProfilesStatus(checked: true, available: true)
+        st.autoSelect = boolVal(res["auto_select"], fallback: true)
+        st.routeMode = res["route_mode"] as? String ?? ""
+        if let sta = res["sta"] as? [String: Any] {
+            st.staSSID = sta["ssid"] as? String ?? ""
+            st.staConnected = boolVal(sta["connected"], fallback: false)
+        }
+        st.activeProfile = res["active_profile"] as? String ?? st.staSSID
+        st.profiles = (res["profiles"] as? [Any] ?? []).compactMap { raw -> WifiProfile? in
+            guard let p = raw as? [String: Any], let ssid = p["ssid"] as? String, !ssid.isEmpty else { return nil }
+            return WifiProfile(
+                ssid: ssid,
+                name: p["name"] as? String ?? "",
+                encryption: p["encryption"] as? String ?? "psk2",
+                band: p["band"] as? String ?? "any",
+                priority: intVal(p["priority"], fallback: 100),
+                enabled: boolVal(p["enabled"], fallback: true),
+                hasKey: boolVal(p["has_key"], fallback: false)
+            )
+        }
+        if let agent = res["agent"] as? [String: Any] {
+            st.agentRunning = boolVal(agent["running"], fallback: false)
+            if let ls = agent["last_switch"] as? [String: Any] {
+                st.lastSwitch = WifiProfileSwitchRecord(
+                    ts: intVal(ls["ts"]), source: ls["source"] as? String ?? "",
+                    from: ls["from"] as? String ?? "", to: ls["to"] as? String ?? "",
+                    result: ls["result"] as? String ?? "", error: ls["error"] as? String ?? "")
+            }
+            if let backoff = agent["backoff"] as? [String: Any] {
+                for (ssid, raw) in backoff {
+                    if let entry = raw as? [String: Any] { st.backoffUntil[ssid] = intVal(entry["until"]) }
+                }
+            }
+        }
+        st.now = intVal(res["now"])
+        return st
+    }
+
+    private func wifiProfilesCall(_ method: String, params: [String: Any] = [:], errorFallback: String) async throws -> [String: Any] {
+        let res = try await ubusCall(object: "f50pro-wifi-profiles", method: method, params: params)
+        if let ok = res["ok"] as? Int, ok == 0 {
+            throw F50APIError.rpcFailure(code: 0, message: res["error"] as? String ?? errorFallback)
+        }
+        return res
+    }
+
+    /// Creates or updates a profile. Pass `key: nil` when editing to keep the password already stored on the router.
+    func saveWifiProfile(ssid: String, key: String?, encryption: String, band: String, priority: Int, enabled: Bool, name: String) async throws {
+        var params: [String: Any] = [
+            "ssid": ssid, "encryption": encryption, "band": band,
+            "priority": String(min(max(priority, 0), 9999)), "enabled": enabled, "name": name
+        ]
+        if let key { params["key"] = key }
+        _ = try await wifiProfilesCall("save", params: params, errorFallback: "保存档案失败")
+    }
+
+    func removeWifiProfile(ssid: String) async throws {
+        _ = try await wifiProfilesCall("remove", params: ["ssid": ssid], errorFallback: "删除档案失败")
+    }
+
+    /// Remembers the currently configured uplink (`wireless.wwan_sta`) as a profile.
+    /// An empty `name` keeps the note of an already remembered SSID.
+    func captureCurrentWifiProfile(name: String = "") async throws {
+        _ = try await wifiProfilesCall("capture_current", params: name.isEmpty ? [:] : ["name": name], errorFallback: "记住当前上级失败")
+    }
+
+    /// Switches the uplink to a remembered profile (goes through `f50pro-repeater.connect`, so the 25 s fail-safe applies).
+    func selectWifiProfile(ssid: String) async throws -> String {
+        let res = try await wifiProfilesCall("select", params: ["ssid": ssid], errorFallback: "切换档案失败")
+        return res["switching_to"] as? String ?? ssid
+    }
+
+    @discardableResult
+    func setWifiProfilesAutoSelect(_ enabled: Bool) async throws -> Bool {
+        let res = try await wifiProfilesCall("set_auto", params: ["enabled": enabled], errorFallback: "设置自动选网失败")
+        return boolVal(res["auto_select"], fallback: enabled)
+    }
+
+    private func boolVal(_ any: Any?, fallback: Bool) -> Bool {
+        if let b = any as? Bool { return b }
+        if let n = any as? NSNumber { return n.boolValue }
+        if let s = any as? String {
+            switch s.lowercased() {
+            case "1", "true", "on", "yes": return true
+            case "0", "false", "off", "no", "": return false
+            default: break
+            }
+        }
+        return fallback
+    }
+
     func syncSMS(slot: String = "1") async throws {
         _ = try await ubusCall(object: "mu300dash", method: "sms_sync", params: ["slot": slot])
     }

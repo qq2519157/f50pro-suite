@@ -96,6 +96,11 @@ final class F50Store {
     /// Authorization URL returned by `tailscale.do_login` while the node is logged out.
     var tailscaleLoginURL: String = ""
 
+    // MARK: - Remembered uplink Wi-Fi profiles
+    var wifiProfiles = WifiProfilesStatus()
+    var isLoadingWifiProfiles: Bool = false
+    var isWifiProfilesBusy: Bool = false
+
     // MARK: - Busy & Feedback State
     var isTogglingProxy: Bool = false
     var isRunningAction: Bool = false
@@ -300,6 +305,7 @@ final class F50Store {
             if tab == .proxy { Task { await refreshProxies() } }
             if tab == .sms { Task { await refreshSMS() } }
             if tab == .tailscale { Task { await refreshTailscale() } }
+            if tab == .network { Task { await refreshWifiProfiles() } }
         }
     }
 
@@ -351,6 +357,118 @@ final class F50Store {
             await refreshTailscale()
         } catch {
             showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    // MARK: - Remembered uplink Wi-Fi profiles
+
+    func refreshWifiProfiles() async {
+        guard connectionState == .connected, !isLoadingWifiProfiles else { return }
+        isLoadingWifiProfiles = true
+        defer { isLoadingWifiProfiles = false }
+        do {
+            wifiProfiles = try await api.fetchWifiProfilesStatus()
+        } catch {
+            let msg = error.localizedDescription
+            if msg.localizedCaseInsensitiveContains("not found") || msg.localizedCaseInsensitiveContains("method")
+                || msg.localizedCaseInsensitiveContains("no object") {
+                wifiProfiles = WifiProfilesStatus(checked: true, available: false)
+            } else {
+                wifiProfiles.error = msg
+            }
+        }
+    }
+
+    func setWifiProfilesAutoSelect(_ enabled: Bool) async {
+        guard connectionState == .connected, !isWifiProfilesBusy else { return }
+        isWifiProfilesBusy = true
+        defer { isWifiProfilesBusy = false }
+        do {
+            wifiProfiles.autoSelect = try await api.setWifiProfilesAutoSelect(enabled)
+            hapticSuccessTrigger += 1
+            showToast(enabled ? "自动选网已开启" : "自动选网已关闭：掉线后只尝试当前上级 Wi-Fi")
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    /// Remembers the uplink the repeater is configured with right now (key + encryption come from the router).
+    func captureCurrentWifiProfile() async {
+        guard connectionState == .connected, !isWifiProfilesBusy else { return }
+        isWifiProfilesBusy = true
+        defer { isWifiProfilesBusy = false }
+        let ssid = wifiProfiles.staSSID
+        let known = wifiProfiles.profiles.contains { $0.ssid == ssid }
+        do {
+            try await api.captureCurrentWifiProfile()
+            hapticSuccessTrigger += 1
+            showToast(known ? "已更新「\(ssid)」的档案" : "已记住「\(ssid)」，下次到这里会自动连接")
+            await refreshWifiProfiles()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    /// `key` is `nil` when editing (the router keeps the stored password). Returns `false` when the router rejected it.
+    @discardableResult
+    func saveWifiProfile(_ profile: WifiProfile, key: String?, isNew: Bool) async -> Bool {
+        guard connectionState == .connected, !isWifiProfilesBusy else { return false }
+        isWifiProfilesBusy = true
+        defer { isWifiProfilesBusy = false }
+        do {
+            try await api.saveWifiProfile(ssid: profile.ssid, key: key, encryption: profile.encryption, band: profile.band,
+                                          priority: profile.priority, enabled: profile.enabled, name: profile.name)
+            hapticSuccessTrigger += 1
+            showToast(isNew ? "已记住「\(profile.ssid)」" : "档案「\(profile.ssid)」已更新")
+            await refreshWifiProfiles()
+            return true
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            return false
+        }
+    }
+
+    func removeWifiProfile(_ ssid: String) async {
+        guard connectionState == .connected, !isWifiProfilesBusy else { return }
+        isWifiProfilesBusy = true
+        defer { isWifiProfilesBusy = false }
+        do {
+            try await api.removeWifiProfile(ssid: ssid)
+            hapticSuccessTrigger += 1
+            showToast("已忘记「\(ssid)」")
+            await refreshWifiProfiles()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func selectWifiProfile(_ ssid: String) async {
+        guard connectionState == .connected, !isWifiProfilesBusy else { return }
+        isWifiProfilesBusy = true
+        defer { isWifiProfilesBusy = false }
+        hapticImpactTrigger += 1
+        do {
+            let target = try await api.selectWifiProfile(ssid: ssid)
+            showToast("正在切换到「\(target)」（25 秒防失联保护生效）")
+            try? await Task.sleep(for: .seconds(3))
+            await refreshSnapshotSilently()
+            await refreshWifiProfiles()
+        } catch {
+            showToast("切换失败：\(error.localizedDescription)", isError: true)
+        }
+    }
+
+    /// Called right after a successful repeater join so the auto-select agent can come back to that network later.
+    func rememberRepeaterJoin(wifi: ScannedWiFi, password: String, name: String) async {
+        guard connectionState == .connected else { return }
+        let nextPriority = min((wifiProfiles.profiles.map(\.priority).max() ?? 90) + 10, 9999)
+        do {
+            try await api.saveWifiProfile(ssid: wifi.ssid, key: password, encryption: wifi.encryption, band: wifi.band,
+                                          priority: nextPriority, enabled: true, name: name)
+            showToast("中继已连接，并记住「\(wifi.ssid)」（掉线会自动回到它）")
+            await refreshWifiProfiles()
+        } catch {
+            showToast("中继已连接，但档案模块未响应（未记住）")
         }
     }
 
@@ -1052,7 +1170,9 @@ final class F50Store {
         }
     }
 
-    func connectRepeater(wifi: ScannedWiFi, password: String) async {
+    /// Returns `true` when the router accepted the join (demo mode always succeeds).
+    @discardableResult
+    func connectRepeater(wifi: ScannedWiFi, password: String) async -> Bool {
         hapticImpactTrigger += 1
         if connectionState != .connected {
             withAnimation(.snappy(duration: 0.26)) {
@@ -1064,7 +1184,7 @@ final class F50Store {
             }
             hapticSuccessTrigger += 1
             showToast("演示：已中继至 \(wifi.ssid)")
-            return
+            return true
         }
         do {
             try await api.connectRepeater(ssid: wifi.ssid, key: password, encryption: wifi.encryption, band: wifi.band, channel: wifi.channel)
@@ -1072,8 +1192,10 @@ final class F50Store {
             showToast("正在中继 \(wifi.ssid)（25 秒防失联保护生效）")
             try? await Task.sleep(for: .seconds(3))
             await refreshSnapshotSilently()
+            return true
         } catch {
             showToast(error.localizedDescription, isError: true)
+            return false
         }
     }
 

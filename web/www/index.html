@@ -510,6 +510,18 @@ html, body {
 .ts-peer-main{flex:1;min-width:0;}
 .ts-peer-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ts-peer-meta{font-size:11.5px;color:var(--text-2,#9ca3af);white-space:nowrap;}
+/* Remembered uplink Wi-Fi profiles */
+.wp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px;padding-top:12px;border-top:1px dashed var(--line);}
+.wp-head .field-lbl{margin:0;}
+.wp-row.active{border-color:rgba(6,182,212,0.45);background:rgba(6,182,212,0.08);}
+.wp-row.disabled{opacity:.62;}
+.wp-actions{display:flex;gap:6px;flex:none;}
+.wp-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.wp-check{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;}
+select.input{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px;}
+.chip.amber{background:rgba(245,158,11,0.16);color:#f59e0b;}
+.wp-row .list-sub{white-space:normal;}
+@media (max-width:480px){.wp-grid2{grid-template-columns:1fr;}.wp-row{flex-wrap:wrap;}.wp-actions{width:100%;justify-content:flex-end;margin-top:2px;}}
 .sms-view-body{white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.6;-webkit-user-select:text;user-select:text;}
 .sms-body.clickable{cursor:pointer;}
 .sms-body.clickable::after{content:"全文 ›";margin-left:6px;font-size:11px;color:var(--cyan);opacity:0.85;}
@@ -905,6 +917,23 @@ html, body {
           <button class="btn btn-sm btn-danger" id="btn-rep-disconnect" type="button">断开中继</button>
         </div>
 
+        <!-- Remembered uplink Wi-Fi profiles + auto-select (ubus f50pro-wifi-profiles, scripts/wifi-profiles module) -->
+        <div id="wp-section" class="hidden">
+          <div class="wp-head">
+            <span class="field-lbl">已记忆上级 Wi-Fi</span>
+            <span class="chip" id="wp-agent-chip">检测中</span>
+          </div>
+          <p class="muted" id="wp-hint" style="margin:0 0 10px;">掉线且当前 Wi-Fi 不在空中时，约 20～60 秒自动切到信号最好的已记忆网络；都没有就走 5G。</p>
+          <div class="btn-row" style="margin-bottom:10px;">
+            <button class="btn btn-sm" id="btn-wp-capture" type="button">记住当前上级</button>
+            <button class="btn btn-sm" id="btn-wp-add" type="button">手动添加</button>
+            <button class="btn btn-sm" id="btn-wp-auto" type="button">自动选网：开</button>
+          </div>
+          <div id="wp-list"></div>
+          <div class="list-sub hidden" id="wp-last" style="margin-top:8px;"></div>
+          <div class="list-sub" id="wp-error" style="margin-top:4px;color:var(--warn,#f59e0b);"></div>
+        </div>
+
         <label class="field-lbl">上网出口优先级（无感热切，不断手机连接）</label>
         <div class="seg-grid" id="route-mode-grid">
           <button class="seg-btn active" data-mode="cell_first" type="button">流量卡优先</button>
@@ -1198,7 +1227,66 @@ html, body {
       <label class="field-lbl" for="inp-rep-key">Wi-Fi 密码（开放网络可留空）</label>
       <input class="input mono" id="inp-rep-key" type="password" placeholder="输入上级 Wi-Fi 密码" />
     </div>
+    <div class="field-group hidden" id="rep-remember-box">
+      <label class="field-lbl" for="inp-rep-name" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><input id="chk-rep-remember" type="checkbox" checked />同时记住为上级 Wi-Fi 档案，下次到这里自动连接</label>
+      <input class="input" id="inp-rep-name" type="text" maxlength="24" placeholder="备注（可留空，如：家 / 公司）" />
+    </div>
     <button class="btn btn-primary btn-block" id="btn-confirm-rep-join" type="button">保存并连接中继</button>
+  </div>
+</div>
+
+<!-- 4b. Remembered uplink Wi-Fi profile: add / edit (ubus f50pro-wifi-profiles) -->
+<div class="modal-overlay" id="modal-wp-edit">
+  <div class="modal-sheet surface-strong">
+    <div class="modal-head">
+      <div class="modal-title" id="wp-edit-title">添加已记忆 Wi-Fi</div>
+      <button class="btn btn-sm" data-close="modal-wp-edit" type="button">取消</button>
+    </div>
+    <div class="muted" style="margin-bottom:12px;">家里、公司各记一组；掉线后自动切到信号最好的已记忆网络，都没有就走 5G。</div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-wp-ssid">Wi-Fi 名称（SSID）</label>
+      <input class="input mono" id="inp-wp-ssid" type="text" maxlength="32" placeholder="例如 Xiaomi_8AC5_5G_Game" />
+    </div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-wp-key">密码</label>
+      <input class="input mono" id="inp-wp-key" type="password" maxlength="63" placeholder="Wi-Fi 密码（开放网络留空）" />
+    </div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-wp-name">备注</label>
+      <input class="input" id="inp-wp-name" type="text" maxlength="24" placeholder="如：家 / 公司 / 酒店" />
+    </div>
+    <div class="wp-grid2">
+      <div class="field-group">
+        <label class="field-lbl" for="sel-wp-enc">加密方式</label>
+        <select class="input" id="sel-wp-enc">
+          <option value="psk2">WPA2</option>
+          <option value="sae-mixed">WPA2 / WPA3</option>
+          <option value="sae">WPA3</option>
+          <option value="psk">WPA</option>
+          <option value="psk-mixed">WPA / WPA2</option>
+          <option value="none">开放网络</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-lbl" for="sel-wp-band">频段</label>
+        <select class="input" id="sel-wp-band">
+          <option value="any">自动（2.4G / 5G 均可）</option>
+          <option value="5g">仅 5 GHz</option>
+          <option value="2g">仅 2.4 GHz</option>
+        </select>
+      </div>
+    </div>
+    <div class="wp-grid2">
+      <div class="field-group">
+        <label class="field-lbl" for="inp-wp-prio">优先级（数字小者优先）</label>
+        <input class="input mono" id="inp-wp-prio" type="number" min="0" max="9999" step="10" value="100" />
+      </div>
+      <div class="field-group">
+        <span class="field-lbl">自动选网</span>
+        <label class="input wp-check" for="chk-wp-enabled"><input id="chk-wp-enabled" type="checkbox" checked />启用此档案</label>
+      </div>
+    </div>
+    <button class="btn btn-primary btn-block" id="btn-wp-save" type="button">添加档案</button>
   </div>
 </div>
 
@@ -1488,6 +1576,12 @@ function makeEmptyTailscale() {
            peers: [], health: [], loginUrl: "", busy: false, error: "" };
 }
 
+// Remembered uplink Wi-Fi profiles state (fed by ubus `f50pro-wifi-profiles.status`, scripts/wifi-profiles module).
+function makeEmptyWifiProfiles() {
+  return { available: false, checked: false, autoSelect: true, agentRunning: false, active: "", staSsid: "", staConnected: false,
+           staSignal: null, routeMode: "", cooldownSec: 120, profiles: [], lastSwitch: null, backoff: {}, now: 0, busy: false, error: "" };
+}
+
 function makeEmptySnapshot() {
   return {
     profile: "f50Pro",
@@ -1571,6 +1665,7 @@ const app = {
   isTogglingProxy: false,
   sms: [],
   ts: makeEmptyTailscale(),
+  wp: makeEmptyWifiProfiles(),
   tsTick: 0,
   scannedWiFi: [],
   addons: [],
@@ -2240,6 +2335,7 @@ function renderAll() {
   renderSMS();
   renderAddons();
   renderTailscale();
+  renderWifiProfiles();
 
   if (document.activeElement !== $("inp-ap-ssid")) $("inp-ap-ssid").value = s.apSSID || "";
   if (document.activeElement !== $("inp-ap-pass")) $("inp-ap-pass").value = s.apPassword || "";
@@ -2248,10 +2344,11 @@ function renderAll() {
 function renderScannedWiFi() {
   const el = $("wifi-scan-list");
   if (!app.scannedWiFi.length) { el.innerHTML = `<div class="muted" style="text-align:center;padding:8px 0;">点击上方按钮扫描周围酒店 / 公司 Wi-Fi</div>`; return; }
+  const knownSsids = new Set(app.wp.profiles.map((p) => p.ssid));
   el.innerHTML = app.scannedWiFi.map((w, idx) => `
     <div class="list-row">
       <div class="list-main">
-        <div class="list-title">${esc(w.ssid)}</div>
+        <div class="list-title">${esc(w.ssid)} ${knownSsids.has(w.ssid) ? '<span class="chip green">已记忆</span>' : ""}</div>
         <div class="list-sub">${String(w.band || "").includes("5") ? "5GHz" : "2.4GHz"} · 信道 ${esc(w.channel)} · ${esc(w.signal)} dBm · ${w.encryption === "none" ? "开放" : "加密"}</div>
       </div>
       <button class="btn btn-sm btn-primary" data-join-wifi="${idx}" type="button">连接</button>
@@ -2862,6 +2959,190 @@ function openExternal(url) {
   if (!w) { try { location.href = url; } catch (_) {} }
 }
 
+// ---------- Remembered uplink Wi-Fi profiles (ubus `f50pro-wifi-profiles.*`, scripts/wifi-profiles) ----------
+// status → { auto_select, route_mode, cooldown_sec, sta{ssid,connected,signal,band}, active_profile,
+//            profiles[{ssid,name,encryption,band,priority,enabled,has_key}],
+//            agent{running,pid,last_switch{ts,source,from,to,result,error},cooldown_until,backoff{ssid:{fails,until}}}, now }
+const WP_ENC_LABEL = { none: "开放", psk: "WPA", psk2: "WPA2", "psk-mixed": "WPA/WPA2", sae: "WPA3", "sae-mixed": "WPA2/WPA3" };
+const WP_BAND_LABEL = { "2g": "2.4 GHz", "5g": "5 GHz", any: "自动频段" };
+
+async function loadWifiProfiles(fast = false) {
+  if (app.mode !== "live") { renderWifiProfiles(); return; }
+  const w = app.wp;
+  try {
+    const res = await ubusCall("f50pro-wifi-profiles", "status", {}, { timeoutMs: fast ? 3500 : 6000 });
+    w.checked = true; w.available = true; w.error = "";
+    w.autoSelect = !!res.auto_select;
+    w.routeMode = String(res.route_mode || "");
+    w.cooldownSec = Number(res.cooldown_sec) || 120;
+    w.staSsid = (res.sta && res.sta.ssid) || "";
+    w.staConnected = !!(res.sta && res.sta.connected);
+    w.staSignal = (res.sta && res.sta.signal != null) ? Number(res.sta.signal) : null;
+    w.active = res.active_profile || w.staSsid;
+    w.profiles = (Array.isArray(res.profiles) ? res.profiles : []).map((p) => ({
+      ssid: String(p.ssid || ""), name: String(p.name || ""), encryption: p.encryption || "psk2",
+      band: p.band || "any", priority: Number(p.priority) || 100, enabled: p.enabled !== false, hasKey: !!p.has_key,
+    }));
+    const ag = res.agent || {};
+    w.agentRunning = !!ag.running;
+    w.lastSwitch = ag.last_switch || null;
+    w.backoff = (ag.backoff && typeof ag.backoff === "object" && !Array.isArray(ag.backoff)) ? ag.backoff : {};
+    w.now = Number(res.now) || 0;
+  } catch (e) {
+    w.checked = true;
+    const msg = String((e && e.message) || e);
+    if (/not found|no object|method|找不到|不存在/i.test(msg)) w.available = false; else w.error = msg;
+  }
+  renderWifiProfiles();
+}
+
+function fmtClock(ts) {
+  const n = Number(ts); if (!n) return "";
+  const d = new Date(n * 1000);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function renderWifiProfiles() {
+  const sec = $("wp-section"); if (!sec) return;
+  const w = app.wp;
+  const live = app.mode === "live";
+  // Hidden until the first successful probe (so offline / demo mode never shows a stuck「检测中」), and when the module is absent.
+  sec.classList.toggle("hidden", !w.checked || (w.checked && !w.available && !w.error));
+  if (!w.checked || (w.checked && !w.available)) return;
+  const chip = $("wp-agent-chip");
+  if (live && w.checked && !w.agentRunning) { chip.textContent = "守护未运行"; chip.className = "chip amber"; }
+  else { chip.textContent = w.autoSelect ? "自动选网已开启" : "自动选网已关闭"; chip.className = `chip ${w.autoSelect ? "green" : ""}`; }
+  $("wp-hint").textContent = (w.routeMode === "cell_only")
+    ? "当前为「纯 5G 流量」模式：自动选网不会动作，手动切换也会被拒绝。"
+    : "掉线且当前 Wi-Fi 不在空中时，约 20～60 秒自动切到信号最好的已记忆网络；都没有就走 5G。切换后 2 分钟内不再自动切换。";
+  const autoBtn = $("btn-wp-auto");
+  autoBtn.textContent = w.autoSelect ? "自动选网：开" : "自动选网：已关";
+  autoBtn.classList.toggle("btn-primary", w.autoSelect);
+  autoBtn.disabled = !live || w.busy;
+  $("btn-wp-capture").disabled = !live || w.busy || !w.staSsid;
+  $("btn-wp-add").disabled = !live || w.busy;
+  const el = $("wp-list");
+  if (!w.profiles.length) {
+    el.innerHTML = `<div class="muted" style="text-align:center;padding:10px 0 2px;">还没有已记忆的上级 Wi-Fi。连上一个后点「记住当前上级」，或「手动添加」家里 / 公司两组。</div>`;
+  } else {
+    el.innerHTML = w.profiles.map((p) => {
+      const active = !!p.ssid && p.ssid === w.staSsid;
+      const bo = w.backoff[p.ssid];
+      const inBackoff = bo && Number(bo.until || 0) > w.now;
+      const sub = [
+        p.name || "", WP_ENC_LABEL[p.encryption] || esc(p.encryption), WP_BAND_LABEL[p.band] || esc(p.band), `P${p.priority}`,
+        (p.encryption !== "none" && !p.hasKey) ? "缺密码" : "", inBackoff ? `退避至 ${fmtClock(bo.until)}` : "",
+      ].filter(Boolean).join(" · ");
+      return `
+    <div class="list-row wp-row ${active ? "active" : ""} ${p.enabled ? "" : "disabled"}">
+      <div class="list-main">
+        <div class="list-title">${esc(p.ssid)} ${active ? '<span class="chip cyan">当前上级</span>' : ""}${p.enabled ? "" : '<span class="chip">已停用</span>'}</div>
+        <div class="list-sub">${esc(sub)}</div>
+      </div>
+      <div class="wp-actions">
+        <button class="btn btn-sm ${active ? "" : "btn-primary"}" data-wp-select="${esc(p.ssid)}" type="button" ${active || !live || w.busy ? "disabled" : ""}>切换</button>
+        <button class="btn btn-sm" data-wp-edit="${esc(p.ssid)}" type="button">编辑</button>
+        <button class="btn btn-sm btn-danger" data-wp-remove="${esc(p.ssid)}" type="button" ${!live || w.busy ? "disabled" : ""}>忘记</button>
+      </div>
+    </div>`;
+    }).join("");
+  }
+  const ls = w.lastSwitch;
+  const lastEl = $("wp-last");
+  lastEl.textContent = (ls && ls.ts)
+    ? `最近切换：${ls.from || "?"} → ${ls.to || "?"}（${ls.source === "auto" ? "自动" : "手动"} · ${fmtClock(ls.ts)}${ls.result === "error" ? ` · 失败：${ls.error || ""}` : ""}）`
+    : "";
+  lastEl.classList.toggle("hidden", !(ls && ls.ts));
+  $("wp-error").textContent = w.error ? `读取档案失败：${w.error}` : "";
+}
+
+async function wpCall(method, params = {}, timeoutMs = 10000) {
+  const res = await ubusCall("f50pro-wifi-profiles", method, params, { timeoutMs });
+  if (res && res.ok === 0) throw new Error(res.error || "操作失败");
+  return res || {};
+}
+
+async function wpCaptureCurrent() {
+  if (!requireLive() || app.wp.busy) return;
+  const w = app.wp; w.busy = true; renderWifiProfiles();
+  const ssid = w.staSsid;
+  const known = w.profiles.some((p) => p.ssid === ssid);
+  try {
+    await wpCall("capture_current", {}, 8000);
+    showToast(known ? `已更新「${ssid}」的档案（密码 / 加密同步为当前配置）` : `已记住「${ssid}」，下次到这里会自动连接`, "ok");
+  } catch (e) { showToast(e.message, "err"); }
+  w.busy = false; await loadWifiProfiles(false);
+}
+
+async function wpToggleAuto() {
+  if (!requireLive() || app.wp.busy) return;
+  const w = app.wp; w.busy = true; renderWifiProfiles();
+  const target = !w.autoSelect;
+  try {
+    const res = await wpCall("set_auto", { enabled: target }, 8000);
+    w.autoSelect = (res.auto_select != null) ? !!res.auto_select : target;
+    showToast(w.autoSelect ? "自动选网已开启" : "自动选网已关闭：掉线后只尝试当前上级 Wi-Fi", "ok");
+  } catch (e) { showToast(e.message, "err"); }
+  w.busy = false; await loadWifiProfiles(false);
+}
+
+async function wpSelect(ssid) {
+  if (!requireLive() || app.wp.busy || !ssid) return;
+  const w = app.wp; w.busy = true; renderWifiProfiles();
+  try {
+    const res = await wpCall("select", { ssid }, 15000);
+    showToast(`正在切换到「${res.switching_to || ssid}」...`);
+    setTimeout(() => pollOnce(false), 1800);
+  } catch (e) { showToast(`切换失败：${e.message}`, "err"); }
+  w.busy = false; setTimeout(() => loadWifiProfiles(false), 1500);
+}
+
+async function wpRemove(ssid) {
+  if (!requireLive() || app.wp.busy || !ssid) return;
+  if (!confirm(`忘记「${ssid}」？只删除档案，不会断开当前连接。`)) return;
+  const w = app.wp; w.busy = true; renderWifiProfiles();
+  try { await wpCall("remove", { ssid }, 8000); showToast(`已忘记「${ssid}」`, "ok"); }
+  catch (e) { showToast(e.message, "err"); }
+  w.busy = false; await loadWifiProfiles(false);
+}
+
+function wpOpenEdit(ssid) {
+  const w = app.wp;
+  const p = ssid ? w.profiles.find((x) => x.ssid === ssid) : null;
+  $("wp-edit-title").textContent = p ? `编辑档案：${p.ssid}` : "添加已记忆 Wi-Fi";
+  $("inp-wp-ssid").value = p ? p.ssid : "";
+  $("inp-wp-ssid").disabled = !!p;
+  $("inp-wp-key").value = "";
+  $("inp-wp-key").placeholder = p ? (p.hasKey ? "已保存（留空则保持不变）" : "尚未保存密码，需填写") : "Wi-Fi 密码（开放网络留空）";
+  $("inp-wp-name").value = p ? p.name : "";
+  $("sel-wp-enc").value = p ? p.encryption : "psk2";
+  $("sel-wp-band").value = p ? p.band : "any";
+  $("inp-wp-prio").value = p ? p.priority : (w.profiles.length ? Math.max(...w.profiles.map((x) => x.priority)) + 10 : 100);
+  $("chk-wp-enabled").checked = p ? p.enabled : true;
+  $("btn-wp-save").textContent = p ? "保存修改" : "添加档案";
+  openModal("modal-wp-edit");
+}
+
+async function wpSaveEdit() {
+  if (!requireLive() || app.wp.busy) return;
+  const editing = $("inp-wp-ssid").disabled;
+  const ssid = $("inp-wp-ssid").value.trim();
+  if (!ssid) { showToast("请填写 Wi-Fi 名称", "err"); return; }
+  const enc = $("sel-wp-enc").value;
+  const key = $("inp-wp-key").value;
+  if (enc !== "none" && !editing && (key.length < 8 || key.length > 63)) { showToast("密码长度需为 8 ~ 63 位", "err"); return; }
+  const w = app.wp; w.busy = true; renderWifiProfiles();
+  try {
+    await wpCall("save", {
+      ssid, key, encryption: enc, band: $("sel-wp-band").value, priority: String($("inp-wp-prio").value || 100).trim(),
+      enabled: $("chk-wp-enabled").checked, name: $("inp-wp-name").value.trim(),
+    }, 10000);
+    closeModal("modal-wp-edit");
+    showToast(editing ? `档案「${ssid}」已更新` : `已记住「${ssid}」`, "ok");
+  } catch (e) { showToast(e.message, "err"); }
+  w.busy = false; await loadWifiProfiles(false);
+}
+
 
 async function runPreviewLED(wifi, net, eff) {
   if (!requireLive()) return;
@@ -2906,7 +3187,7 @@ async function pollOnce(fast = true) {
     await fetchLiveSnapshot(fast);
     const wasRec = app.mode === "reconnecting";
     app.failStreak = 0; app.mode = "live"; renderAll();
-    if (app.activeTab === "network" && (app.tsTick++ % 3 === 0)) loadTailscale(true);
+    if (app.activeTab === "network" && (app.tsTick++ % 3 === 0)) { loadTailscale(true); loadWifiProfiles(true); }
     if (wasRec) { drawWaveFrame(0); refreshMihomoProxies(); showToast("已重新连上 F50 Pro", "ok"); }
   } catch (e) {
     if (e && e.code === "AUTH") { app.mode = "auth_required"; renderAll(); return; }
@@ -2949,7 +3230,7 @@ function bindEvents() {
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (tab === "proxy" && app.mode === "live") refreshMihomoProxies();
     if (tab === "network" && app.netSubTab === "sms" && app.mode === "live") loadSMS(false);
-    if (tab === "network" && app.mode === "live") loadTailscale(false);
+    if (tab === "network" && app.mode === "live") { loadTailscale(false); loadWifiProfiles(false); }
     if (tab === "device" && app.mode === "live") loadAddons();
   };
 
@@ -3131,23 +3412,49 @@ function bindEvents() {
   $("btn-ts-copy-ip").addEventListener("click", () => { if (app.ts.ip4) copyText(app.ts.ip4, `Tailscale IP ${app.ts.ip4} 已复制`); else showToast("尚未接入 Tailnet"); });
   $("btn-ts-qr").addEventListener("click", tsShowLoginQR);
   $("btn-ts-luci").addEventListener("click", () => openExternal(`${location.origin}/cgi-bin/luci/admin/services/tailscale`));
+  // Remembered uplink Wi-Fi profiles (f50pro-wifi-profiles)
+  $("btn-wp-capture").addEventListener("click", wpCaptureCurrent);
+  $("btn-wp-add").addEventListener("click", () => wpOpenEdit(""));
+  $("btn-wp-auto").addEventListener("click", wpToggleAuto);
+  $("btn-wp-save").addEventListener("click", wpSaveEdit);
+  $("wp-list").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-wp-select],[data-wp-edit],[data-wp-remove]"); if (!b) return;
+    if (b.dataset.wpSelect) wpSelect(b.dataset.wpSelect);
+    else if (b.dataset.wpEdit) wpOpenEdit(b.dataset.wpEdit);
+    else if (b.dataset.wpRemove) wpRemove(b.dataset.wpRemove);
+  });
   $("wifi-scan-list").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-join-wifi]"); if (!b) return;
+    const b = e.target.closest("[data-join-wifi]");
+    if (!b) return;
     const item = app.scannedWiFi[Number(b.dataset.joinWifi)]; if (!item) return;
     app.pendingJoinWifi = item;
     $("rep-join-title").textContent = `中继连接：${item.ssid}`;
     $("rep-join-meta").textContent = `频段 ${item.band.toUpperCase()} · 信道 ${item.channel} · 信号 ${item.signal} dBm · 加密 ${item.encryption}`;
-    $("inp-rep-key").value = ""; openModal("modal-rep-join");
+    $("inp-rep-key").value = ""; $("inp-rep-name").value = "";
+    $("chk-rep-remember").checked = true;
+    $("rep-remember-box").classList.toggle("hidden", !(app.wp.checked && app.wp.available));
+    openModal("modal-rep-join");
   });
   $("btn-confirm-rep-join").addEventListener("click", async () => {
     if (!requireLive()) return;
     const w = app.pendingJoinWifi; if (!w) return;
-    const key = $("inp-rep-key").value; closeModal("modal-rep-join");
+    const key = $("inp-rep-key").value;
+    const remember = !$("rep-remember-box").classList.contains("hidden") && $("chk-rep-remember").checked;
+    const note = $("inp-rep-name").value.trim();
+    closeModal("modal-rep-join");
     try {
       showToast(`正在连接上级 Wi-Fi「${w.ssid}」...`);
       const res = await ubusCall("f50pro-repeater", "connect", { ssid: w.ssid, key, encryption: w.encryption || "psk2", band: w.band, channel: String(w.channel) }, { timeoutMs: 15000 });
       if (res && res.ok === 0) throw new Error(res.error || "连接中继失败");
-      showToast("中继已保存并连接", "ok"); setTimeout(() => pollOnce(false), 1800);
+      if (remember) {
+        // Remember it as a profile so the auto-select agent can come back to this network later.
+        try {
+          await ubusCall("f50pro-wifi-profiles", "save", { ssid: w.ssid, key, encryption: w.encryption || "psk2", band: w.band, name: note }, { timeoutMs: 8000 });
+          showToast(`中继已连接，并记住「${w.ssid}」（掉线会自动回到它）`, "ok");
+          setTimeout(() => loadWifiProfiles(false), 600);
+        } catch (_) { showToast("中继已连接，但档案模块未响应（未记住）", "ok"); }
+      } else showToast("中继已保存并连接", "ok");
+      setTimeout(() => pollOnce(false), 1800);
     } catch (e) { showToast(e.message, "err"); }
   });
   $("btn-rep-disconnect").addEventListener("click", async () => {

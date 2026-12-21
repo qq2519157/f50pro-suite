@@ -568,6 +568,11 @@ struct RepeaterControlSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedWiFi: ScannedWiFi?
     @State private var wifiPassword: String = ""
+    /// Remember a successfully joined uplink as a profile (ubus f50pro-wifi-profiles) so auto-select can return to it.
+    @State private var rememberJoin: Bool = true
+    @State private var rememberNote: String = ""
+
+    private var rememberAvailable: Bool { store.wifiProfiles.checked && store.wifiProfiles.available }
 
     var body: some View {
         NavigationStack {
@@ -613,12 +618,31 @@ struct RepeaterControlSheet: View {
                                 SecureField("输入该 Wi-Fi 密码（开放网络可留空）", text: $wifiPassword)
                                     .padding(11)
                             }
+                            if rememberAvailable {
+                                Toggle(isOn: $rememberJoin) {
+                                    Text("同时记住，下次到这里自动连接")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .tint(.accentColor)
+                                if rememberJoin {
+                                    GlassWell(cornerRadius: 12) {
+                                        TextField("备注（可留空，如：家 / 公司）", text: $rememberNote)
+                                            .padding(11)
+                                    }
+                                }
+                            }
                             Button {
                                 let pw = wifiPassword
+                                let remember = rememberAvailable && rememberJoin
+                                let note = rememberNote.trimmingCharacters(in: .whitespaces)
                                 Task {
-                                    await store.connectRepeater(wifi: target, password: pw)
+                                    let joined = await store.connectRepeater(wifi: target, password: pw)
+                                    if joined && remember {
+                                        await store.rememberRepeaterJoin(wifi: target, password: pw, name: note)
+                                    }
                                     selectedWiFi = nil
                                     wifiPassword = ""
+                                    rememberNote = ""
                                     dismiss()
                                 }
                             } label: {
@@ -632,20 +656,32 @@ struct RepeaterControlSheet: View {
                     }
 
                     ForEach(store.scannedWiFi) { wifi in
+                        let known = store.wifiProfiles.profiles.contains { $0.ssid == wifi.ssid }
                         Button {
                             store.hapticSelectionTrigger += 1
                             withAnimation(.snappy(duration: 0.24)) {
                                 selectedWiFi = wifi
                                 wifiPassword = ""
+                                rememberNote = known ? (store.wifiProfiles.profiles.first { $0.ssid == wifi.ssid }?.name ?? "") : ""
                             }
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "wifi", variableValue: Double(wifi.signalBars) / 3.0)
                                     .foregroundStyle(.cyan)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(wifi.ssid)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.primary)
+                                    HStack(spacing: 6) {
+                                        Text(wifi.ssid)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        if known {
+                                            Text("已记忆")
+                                                .font(.caption2.weight(.semibold))
+                                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                                .background(Color.green.opacity(0.15), in: Capsule())
+                                                .foregroundStyle(.green)
+                                        }
+                                    }
                                     Text("\(wifi.band.uppercased()) · CH \(wifi.channel) · \(wifi.signal) dBm")
                                         .font(.caption2.monospaced())
                                         .foregroundStyle(.secondary)
@@ -671,10 +707,9 @@ struct RepeaterControlSheet: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } }
             }
         }
-        .onAppear {
-            if store.scannedWiFi.isEmpty {
-                Task { await store.scanWiFi() }
-            }
+        .task {
+            if store.scannedWiFi.isEmpty { await store.scanWiFi() }
+            await store.refreshWifiProfiles()
         }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))

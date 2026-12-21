@@ -1,0 +1,72 @@
+#!/bin/sh
+# Register the「已记忆 Wi-Fi」page under the F50V3 theme's「Wi-Fi 与中继」module.
+#
+# The kit theme (theme-f50v3) builds its navigation from an explicit route list inside
+# menu-f50v3.js; pages it does not know fall into the dynamic「远程与服务」catch-all. This helper
+# inserts one route line right after "Wi-Fi 中继" so the module shows up where users look for it.
+#
+#   f50pro-wifi-profiles-menu           register (idempotent; original kept as *.f50p-wifi-profiles.orig)
+#   f50pro-wifi-profiles-menu --revert  remove exactly the inserted line and drop the backup
+#
+# Without the theme (file missing) or on an unknown theme layout it does nothing and exits 0:
+# the LuCI menu entry from /usr/share/luci/menu.d keeps working regardless.
+MENU="/www/luci-static/resources/menu-f50v3.js"
+BAK="$MENU.f50p-wifi-profiles.orig"
+REL="network/wifi-profiles"
+ANCHOR="network/wifi-repeater"
+NEWLINE="{ rel: '$REL', label: '已记忆 Wi-Fi', aliases: 'profiles 档案 记住 自动选网 上级 家 公司' },"
+
+clear_cache() {
+	rm -f /tmp/luci-indexcache* 2>/dev/null || true
+	rm -rf /tmp/luci-modulecache/* 2>/dev/null || true
+	sync
+}
+
+if [ "${1:-}" = "--revert" ]; then
+	if [ -f "$MENU" ] && grep -qF "$NEWLINE" "$MENU"; then
+		grep -vF "$NEWLINE" "$MENU" > "$MENU.f50p-tmp" && mv -f "$MENU.f50p-tmp" "$MENU"
+		clear_cache
+		echo "menu: 已从「Wi-Fi 与中继」移除 $REL"
+	fi
+	rm -f "$BAK" "$MENU.f50p-tmp" 2>/dev/null || true
+	exit 0
+fi
+
+if [ ! -f "$MENU" ]; then
+	echo "menu: 未找到 F50V3 主题菜单（$MENU），跳过；页面将出现在「远程与服务」"
+	exit 0
+fi
+if grep -qF "$NEWLINE" "$MENU" || grep -q "rel: '$REL'" "$MENU"; then
+	echo "menu: $REL 已登记在「Wi-Fi 与中继」"
+	exit 0
+fi
+
+# At this point MENU is a clean (unpatched) copy of whatever the theme currently ships, so it is
+# the right thing to keep as a backup even if an older backup from a previous theme version exists.
+cp -p "$MENU" "$BAK" || { echo "menu: 备份失败，跳过"; exit 0; }
+
+awk -v anchor="$ANCHOR" -v line="$NEWLINE" '
+	!done && index($0, anchor) > 0 && index($0, "rel:") > 0 {
+		match($0, /^[ \t]*/); ind = substr($0, 1, RLENGTH)
+		print
+		print ind line
+		done = 1
+		next
+	}
+	{ print }
+	END { if (!done) exit 3 }
+' "$MENU" > "$MENU.f50p-tmp" || {
+	echo "menu: 主题菜单布局未识别（找不到 $ANCHOR 路由行），跳过"
+	rm -f "$MENU.f50p-tmp" "$BAK"
+	exit 0
+}
+
+if ! grep -qF "$NEWLINE" "$MENU.f50p-tmp"; then
+	echo "menu: 写入结果异常，已放弃"
+	rm -f "$MENU.f50p-tmp"
+	exit 0
+fi
+mv -f "$MENU.f50p-tmp" "$MENU"
+chmod 644 "$MENU" 2>/dev/null || true
+clear_cache
+echo "menu: 已把 $REL 登记到「Wi-Fi 与中继」（备份：$BAK）"

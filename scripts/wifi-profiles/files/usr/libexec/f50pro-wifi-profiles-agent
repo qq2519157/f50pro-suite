@@ -1,0 +1,53 @@
+#!/bin/sh
+# f50pro-wifi-profiles watchdog agent.
+#
+# Every 5 s it looks at the repeater watchdog's state file. When the kit's own watchdog has
+# already concluded that the saved uplink SSID is gone (fallback_ap/ssid_absent or sta_timeout)
+# or keeps failing, the agent asks the ucode rpcd plugin (f50pro-wifi-profiles auto_select) to
+# scan for a remembered profile and switch. All decisions live in the plugin; this loop only
+# gates how often it is asked and logs the outcome.
+REP_STATE="/tmp/run/f50pro-repeater.state"
+PIDFILE="/tmp/run/f50pro-wifi-profiles.pid"
+LOCK="/run/f50pro-wifi-profiles.lock"
+LAST_REASON_FILE="/tmp/run/f50pro-wifi-profiles.agent.reason"
+LOGTAG="f50pro-wifi-profiles"
+
+log() { logger -t "$LOGTAG" "$*"; }
+kv() { awk -F= -v k="$1" '$1==k{print substr($0, index($0, "=") + 1); exit}' "$2" 2>/dev/null; }
+
+mkdir -p /tmp/run /run 2>/dev/null || true
+[ -f /etc/config/f50pro-wifi-profiles ] || { log "no /etc/config/f50pro-wifi-profiles, exiting"; exit 0; }
+echo $$ > "$PIDFILE" 2>/dev/null || true
+log "agent started (pid $$)"
+
+while true; do
+    if [ -f "$REP_STATE" ]; then
+        mode="$(kv MODE "$REP_STATE")"
+        reason="$(kv REASON "$REP_STATE")"
+        cf="$(kv CONSEC_FAILS "$REP_STATE")"
+        case "$cf" in ''|*[!0-9]*) cf=0 ;; esac
+        run=0
+        case "$mode:$reason" in
+            fallback_ap:ssid_absent|fallback_ap:sta_timeout) run=1 ;;
+        esac
+        [ "$cf" -ge 3 ] && run=1
+        if [ "$run" = 1 ]; then
+            out="$( ( flock -n 9 && ubus -t 45 call f50pro-wifi-profiles auto_select '{}' ) 9>"$LOCK" 2>/dev/null )"
+            act="$(printf '%s' "$out" | jsonfilter -q -e '@.action' 2>/dev/null)"
+            rsn="$(printf '%s' "$out" | jsonfilter -q -e '@.reason' 2>/dev/null)"
+            frm="$(printf '%s' "$out" | jsonfilter -q -e '@.from' 2>/dev/null)"
+            dst="$(printf '%s' "$out" | jsonfilter -q -e '@.switching_to' 2>/dev/null)"
+            err="$(printf '%s' "$out" | jsonfilter -q -e '@.error' 2>/dev/null)"
+            last="$(cat "$LAST_REASON_FILE" 2>/dev/null)"
+            case "$act" in
+                switch)
+                    log "auto-select: switched uplink '$frm' -> '$dst' (watchdog: $mode/$reason)"; echo "switch:$dst" > "$LAST_REASON_FILE" ;;
+                error)
+                    [ "$last" != "error:$err" ] && { log "auto-select: switch failed: $err"; echo "error:$err" > "$LAST_REASON_FILE"; } ;;
+                *)
+                    [ "$last" != "$act:$rsn" ] && { log "auto-select: idle ($rsn)"; echo "$act:$rsn" > "$LAST_REASON_FILE"; } ;;
+            esac
+        fi
+    fi
+    sleep 5
+done
