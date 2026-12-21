@@ -157,6 +157,14 @@ ssh root@192.168.77.1 'sh -s -- --rollback' < scripts/openclash-apple-direct.sh
 
 ---
 
+### 7. 修改管理后台（root）密码
+
+三种方式任选：**3D 控制台「设置 → 修改管理密码」**（Android App 同）、**iOS「系统」页底部「修改管理密码」**、LuCI「系统 → 管理权 → 路由器密码」。App 里改会先验证当前密码，成功后自动更新 App 记住的密码，不用重新登录。
+
+> root 密码同时也是 SSH 密码。改完后：其他设备上的 App / 控制台要重新登录一次；刷机 kit 的 `openwrt-credentials.json` **不会自动更新**，kit 的脚本（重新 provision、`install.sh`、`deploy-to-f50.sh` 这类走 SSH 的）要手动把里面的 `password` 改掉。
+
+---
+
 ## 多机型兼容边界（诚实声明）
 
 本套件（Web 控制台与原生 App）连接路由器时会自动探测 `ubus` 能力并动态裁剪界面，**绝不对未知固件盲写配置**：

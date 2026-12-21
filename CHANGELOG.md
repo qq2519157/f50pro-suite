@@ -4,6 +4,14 @@
 
 <!-- journal:entries -->
 
+## [2026-12-21 19:35] 3D 控制台与 iOS 新增「修改管理密码（root）」 (`feat` · `unreleased`)
+
+- **更新内容**：3D 控制台「设置 → 修改管理密码」（Android 同步）与 iOS「系统」页底部新增同款卡片：输入当前密码 + 两遍新密码，先验证当前密码，再调用 LuCI 自己页面用的 `luci.setPassword`，成功后自动更新控制台 / App 记住的密码，当前会话不中断、不用重新登录。此前 root 密码只能在 LuCI「系统 → 管理权」改
+- **修改内容**：Web 新增 `modal-admin-pass` 与 `changeAdminPassword()`（用一次性 `session.login` 校验当前密码并销毁该会话，再 `luci.setPassword`，成功后更新 `app.password` 并 `savePrefs`）；iOS `F50ProAPIClient.changeRouterPassword(current:newPassword:)`、`F50Store.changeRouterPassword`（写入 Keychain `openwrt_root_password`）、`ProSystemTab` 新增密码卡片；README 新增 §7，`web/README.md` 补一条
+- **原因与踩坑**：用户问「管理密码在哪改」时发现三端都没有入口（只有 LuCI 有）；root 密码同时也是 SSH 密码，改完后刷机 kit 的 `openwrt-credentials.json` 不会自动更新，需要在文档里明确提醒
+- **涉及文件**：`web/www/index.html`, `ios/Sources/Services/F50ProAPIClient.swift`, `ios/Sources/State/F50Store.swift`, `ios/Sources/Views/ProTabsView.swift`, `android/app/src/main/assets/web/index.html`, `README.md`, `web/README.md`, `CHANGELOG.md`
+- **验证方式**：真机浏览器往返实测：当前密码错误 / 两次不一致被拦截；改为临时密码后 `session.login` 新密码通过、旧密码返回 6、控制台当前会话继续可用且记住的密码已更新；再改回原密码成功。iOS 真机构建通过并覆盖安装到 iPhone Air；Android `assembleDebug` 产物内 `index.html` 与源码一致
+
 ## [2026-12-21 18:45] Wi-Fi 档案：切换前确认、手动误切快速自愈、LuCI 编辑/改密码、出口模式二次确认 (`fix` · `unreleased`)
 
 - **更新内容**：手动「切换」改为**先扫描确认目标在范围**，不在范围时三端都弹确认（LuCI「仍要切换」/ 3D 控制台与 iOS 确认框），`force` 才真正切换；手动切到不在范围的网络后，守护不再等满 120 秒冷却，25 秒防失联回落纯热点后立即修复（真机实测 50 秒切回）；LuCI 档案行新增「编辑」（补上改密码入口，此前只能靠扫描列表或手敲同名 SSID），扫描列表按钮改为「编辑 / 更新密码」；iOS 自动选网从文字按钮改为真正的 `Toggle`（与行内「切换」分开，避免误触）；3D 控制台与 iOS 切到「仅 Wi-Fi 中继 / 纯 5G 流量」时二次确认

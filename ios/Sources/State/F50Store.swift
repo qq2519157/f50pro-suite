@@ -102,6 +102,7 @@ final class F50Store {
     var isWifiProfilesBusy: Bool = false
     /// Set when a manual switch targets a profile that is not in range; the UI asks before forcing it.
     var wifiProfilesConfirmSwitch: WifiProfileSwitchPrompt?
+    var isChangingPassword: Bool = false
 
     // MARK: - Busy & Feedback State
     var isTogglingProxy: Bool = false
@@ -479,6 +480,24 @@ final class F50Store {
             await refreshWifiProfiles()
         } catch {
             showToast("中继已连接，但档案模块未响应（未记住）")
+        }
+    }
+
+    // MARK: - Admin (root) password
+
+    /// Changes the OpenWrt root password and updates the Keychain copy so the next launch keeps working.
+    func changeRouterPassword(current: String, newPassword: String) async {
+        guard connectionState == .connected, !isChangingPassword else { return }
+        isChangingPassword = true
+        defer { isChangingPassword = false }
+        do {
+            try await api.changeRouterPassword(current: current, newPassword: newPassword)
+            routerPassword = newPassword
+            KeychainStore.save(newPassword, account: "openwrt_root_password")
+            hapticSuccessTrigger += 1
+            showToast("管理密码已修改，本机保存的密码已同步更新")
+        } catch {
+            showToast(error.localizedDescription, isError: true)
         }
     }
 

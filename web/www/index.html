@@ -1084,7 +1084,8 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
       </div>
 
       <div class="btn-row" style="margin-bottom:10px;">
-        <button class="btn btn-block" id="btn-open-luci" type="button">打开原版 LuCI 后台</button>
+        <button class="btn" id="btn-open-luci" type="button" style="flex:1;">打开原版 LuCI 后台</button>
+        <button class="btn" id="btn-admin-pass" type="button" style="flex:1;">修改管理密码</button>
       </div>
 
       <div class="btn-row">
@@ -1287,6 +1288,31 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
       </div>
     </div>
     <button class="btn btn-primary btn-block" id="btn-wp-save" type="button">添加档案</button>
+  </div>
+</div>
+
+<!-- 4c. Change the OpenWrt root (admin) password: verifies the current one, calls luci.setPassword,
+     then updates the password this console remembers so no re-login is needed. -->
+<div class="modal-overlay" id="modal-admin-pass">
+  <div class="modal-sheet surface-strong">
+    <div class="modal-head">
+      <div class="modal-title">修改管理密码（root）</div>
+      <button class="btn btn-sm" data-close="modal-admin-pass" type="button">取消</button>
+    </div>
+    <div class="muted" style="margin-bottom:12px;">改完后本控制台记住的密码会同步更新；iOS / Android App 和刷机 kit 的 <span class="mono">openwrt-credentials.json</span> 需要你自己改一下。</div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-ap-cur">当前管理密码</label>
+      <input class="input mono" id="inp-ap-cur" type="password" autocomplete="current-password" placeholder="输入现在的 root 密码" />
+    </div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-ap-new">新密码（至少 8 位）</label>
+      <input class="input mono" id="inp-ap-new" type="password" autocomplete="new-password" maxlength="128" placeholder="输入新密码" />
+    </div>
+    <div class="field-group">
+      <label class="field-lbl" for="inp-ap-new2">再输一遍新密码</label>
+      <input class="input mono" id="inp-ap-new2" type="password" autocomplete="new-password" maxlength="128" placeholder="再输入一次新密码" />
+    </div>
+    <button class="btn btn-primary btn-block" id="btn-confirm-admin-pass" type="button">确认修改</button>
   </div>
 </div>
 
@@ -2965,6 +2991,33 @@ function openExternal(url) {
   if (!w) { try { location.href = url; } catch (_) {} }
 }
 
+// ---------- Admin (root) password ----------
+// Verifies the current password with a throw-away session.login, calls luci.setPassword (the same
+// call LuCI's own 系统 → 管理权 page makes), then updates the password this console remembers so the
+// live session keeps working and no re-login is needed.
+async function changeAdminPassword() {
+  if (!requireLive()) return;
+  const cur = $("inp-ap-cur").value, nw = $("inp-ap-new").value, nw2 = $("inp-ap-new2").value;
+  if (!cur) { showToast("请输入当前管理密码", "err"); return; }
+  if (nw.length < 8) { showToast("新密码至少 8 位", "err"); return; }
+  if (nw !== nw2) { showToast("两次输入的新密码不一致", "err"); return; }
+  if (nw === cur) { showToast("新密码和当前密码一样", "err"); return; }
+  const btn = $("btn-confirm-admin-pass"); btn.disabled = true;
+  try {
+    const probe = await postUbus({ jsonrpc: "2.0", id: app.rpcId++, method: "call", params: ["00000000000000000000000000000000", "session", "login", { username: app.username || "root", password: cur }] }, 4500);
+    const pr = probe && probe.result;
+    if (!Array.isArray(pr) || pr[0] !== 0) throw new Error("当前密码不正确");
+    if (pr[1] && pr[1].ubus_rpc_session) postUbus({ jsonrpc: "2.0", id: app.rpcId++, method: "call", params: [pr[1].ubus_rpc_session, "session", "destroy", {}] }, 2500).catch(() => {});
+    const res = await ubusCall("luci", "setPassword", { username: app.username || "root", password: nw }, { timeoutMs: 8000 });
+    if (res && (res.ok === 0 || res.ok === false || res.error)) throw new Error(res.error || "修改失败");
+    app.password = nw; app.luciAuthed = false; savePrefs();
+    closeModal("modal-admin-pass");
+    ["inp-ap-cur", "inp-ap-new", "inp-ap-new2"].forEach((id) => { $(id).value = ""; });
+    showToast("管理密码已修改，本控制台记住的密码已同步更新", "ok");
+  } catch (e) { showToast(e.message || "修改失败", "err"); }
+  btn.disabled = false;
+}
+
 // ---------- Remembered uplink Wi-Fi profiles (ubus `f50pro-wifi-profiles.*`, scripts/wifi-profiles) ----------
 // status → { auto_select, route_mode, cooldown_sec, sta{ssid,connected,signal,band}, active_profile,
 //            profiles[{ssid,name,encryption,band,priority,enabled,has_key}],
@@ -3570,6 +3623,8 @@ function bindEvents() {
   });
 
   $("btn-open-luci").addEventListener("click", () => window.open(`${luciOrigin()}/`, "_blank"));
+  $("btn-admin-pass").addEventListener("click", () => { if (!requireLive()) return; ["inp-ap-cur", "inp-ap-new", "inp-ap-new2"].forEach((id) => { $(id).value = ""; }); openModal("modal-admin-pass"); });
+  $("btn-confirm-admin-pass").addEventListener("click", changeAdminPassword);
   $("btn-toggle-ap-pass").addEventListener("click", () => {
     const inp = $("inp-ap-pass"), btn = $("btn-toggle-ap-pass");
     const show = inp.type === "password";

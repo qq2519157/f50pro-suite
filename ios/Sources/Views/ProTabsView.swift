@@ -1561,6 +1561,9 @@ struct ProSystemTab: View {
     @Bindable var store: F50Store
     @State private var confirmAndroidSwitch = false
     @State private var confirmReboot = false
+    @State private var curAdminPassword = ""
+    @State private var newAdminPassword = ""
+    @State private var newAdminPassword2 = ""
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -1666,6 +1669,44 @@ struct ProSystemTab: View {
                     keyRow("2× 连按", "一键开关 OpenClash（紫/绿灯联动）")
                     keyRow("3× 连按", "切换 纯 5G 流量 / Wi-Fi 中继")
                     keyRow("5s 长按", "OpenWrt ↔ Android 双系统热切换")
+                }
+                .padding(14)
+                .liquidGlassRounded(22)
+
+                // Admin (root) password — LuCI's own 系统 → 管理权 page uses the same luci.setPassword call.
+                VStack(alignment: .leading, spacing: 10) {
+                    sectionHeader("修改管理密码（root）", trailing: "SSH 同步")
+                    Text("改完后本 App 保存的密码自动更新；3D 控制台、Android 和刷机 kit 的 openwrt-credentials.json 需要你自己改。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    GlassWell(cornerRadius: 12) {
+                        SecureField("当前管理密码", text: $curAdminPassword)
+                            .padding(11)
+                            .font(.subheadline)
+                    }
+                    GlassWell(cornerRadius: 12) {
+                        SecureField("新密码（至少 8 位）", text: $newAdminPassword)
+                            .padding(11)
+                            .font(.subheadline)
+                    }
+                    GlassWell(cornerRadius: 12) {
+                        SecureField("再输一遍新密码", text: $newAdminPassword2)
+                            .padding(11)
+                            .font(.subheadline)
+                    }
+                    Button {
+                        let cur = curAdminPassword, nw = newAdminPassword
+                        Task {
+                            await store.changeRouterPassword(current: cur, newPassword: nw)
+                            curAdminPassword = ""; newAdminPassword = ""; newAdminPassword2 = ""
+                        }
+                    } label: {
+                        if store.isChangingPassword { ProgressView().frame(maxWidth: .infinity) } else {
+                            Text("确认修改").frame(maxWidth: .infinity)
+                        }
+                    }
+                    .nativeGlassButton(prominent: true)
+                    .disabled(store.isChangingPassword || curAdminPassword.isEmpty || newAdminPassword.count < 8 || newAdminPassword != newAdminPassword2)
                 }
                 .padding(14)
                 .liquidGlassRounded(22)

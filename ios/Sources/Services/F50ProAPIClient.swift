@@ -884,6 +884,33 @@ actor F50ProAPIClient {
         return boolVal(res["auto_select"], fallback: enabled)
     }
 
+    // MARK: - Admin (root) password
+
+    /// Changes the OpenWrt root password via `luci.setPassword` — the same call LuCI's own
+    /// 系统 → 管理权 page makes. The current password is verified first with a throw-away
+    /// `session.login`; on success the client switches to the new password so the live session
+    /// keeps working without a re-login.
+    func changeRouterPassword(current: String, newPassword: String) async throws {
+        let probePayload: [String: Any] = [
+            "jsonrpc": "2.0", "id": nextID(), "method": "call",
+            "params": ["00000000000000000000000000000000", "session", "login", ["username": username, "password": current]]
+        ]
+        let probe = try await postJSON(url: try ubusURL(), body: probePayload)
+        guard let pr = probe["result"] as? [Any], let code = pr.first as? Int, code == 0 else {
+            throw F50APIError.rpcFailure(code: 0, message: "当前密码不正确")
+        }
+        let probeBody: [String: Any]? = (pr.count > 1) ? (pr[1] as? [String: Any]) : nil
+        if let sid = probeBody?["ubus_rpc_session"] as? String {
+            let destroy: [String: Any] = ["jsonrpc": "2.0", "id": nextID(), "method": "call", "params": [sid, "session", "destroy", [String: Any]()]]
+            _ = try? await postJSON(url: try ubusURL(), body: destroy)
+        }
+        let res = try await ubusCall(object: "luci", method: "setPassword", params: ["username": username, "password": newPassword])
+        if let ok = res["ok"] as? Bool, !ok { throw F50APIError.rpcFailure(code: 0, message: res["error"] as? String ?? "修改失败") }
+        if let ok = res["ok"] as? Int, ok == 0 { throw F50APIError.rpcFailure(code: 0, message: res["error"] as? String ?? "修改失败") }
+        if let err = res["error"] as? String, !err.isEmpty { throw F50APIError.rpcFailure(code: 0, message: err) }
+        password = newPassword
+    }
+
     private func boolVal(_ any: Any?, fallback: Bool) -> Bool {
         if let b = any as? Bool { return b }
         if let n = any as? NSNumber { return n.boolValue }
