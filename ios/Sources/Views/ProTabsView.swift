@@ -1565,6 +1565,15 @@ struct ProSystemTab: View {
     @State private var newAdminPassword = ""
     @State private var newAdminPassword2 = ""
 
+    /// Why「确认修改」is still disabled (nil when the form is valid or untouched).
+    private var adminPasswordHint: String? {
+        if newAdminPassword.isEmpty && newAdminPassword2.isEmpty { return curAdminPassword.isEmpty ? nil : "请输入新密码（至少 8 位）" }
+        if newAdminPassword.count < 8 { return "新密码至少 8 位" }
+        if newAdminPassword != newAdminPassword2 { return "两次输入的新密码不一致" }
+        if newAdminPassword == curAdminPassword { return "新密码和当前密码一样" }
+        return nil
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 14) {
@@ -1697,8 +1706,10 @@ struct ProSystemTab: View {
                     Button {
                         let cur = curAdminPassword, nw = newAdminPassword
                         Task {
-                            await store.changeRouterPassword(current: cur, newPassword: nw)
-                            curAdminPassword = ""; newAdminPassword = ""; newAdminPassword2 = ""
+                            // Keep the fields on failure so the user can fix the input and retry.
+                            if await store.changeRouterPassword(current: cur, newPassword: nw) {
+                                curAdminPassword = ""; newAdminPassword = ""; newAdminPassword2 = ""
+                            }
                         }
                     } label: {
                         if store.isChangingPassword { ProgressView().frame(maxWidth: .infinity) } else {
@@ -1706,7 +1717,16 @@ struct ProSystemTab: View {
                         }
                     }
                     .nativeGlassButton(prominent: true)
-                    .disabled(store.isChangingPassword || curAdminPassword.isEmpty || newAdminPassword.count < 8 || newAdminPassword != newAdminPassword2)
+                    .disabled(store.isChangingPassword || curAdminPassword.isEmpty || newAdminPassword.count < 8 || newAdminPassword != newAdminPassword2 || newAdminPassword == curAdminPassword)
+                    // A disabled button gives no feedback on its own — say why, and show the last result inline.
+                    if let hint = adminPasswordHint {
+                        Text(hint).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if !store.adminPasswordStatus.isEmpty {
+                        Text(store.adminPasswordStatus)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(store.adminPasswordStatusIsError ? Color.red : Color.green)
+                    }
                 }
                 .padding(14)
                 .liquidGlassRounded(22)

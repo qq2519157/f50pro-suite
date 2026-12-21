@@ -485,19 +485,32 @@ final class F50Store {
 
     // MARK: - Admin (root) password
 
+    /// Last result of changeRouterPassword, shown inline in the 系统 tab card (toasts are easy to miss).
+    var adminPasswordStatus: String = ""
+    var adminPasswordStatusIsError: Bool = false
+
     /// Changes the OpenWrt root password and updates the Keychain copy so the next launch keeps working.
-    func changeRouterPassword(current: String, newPassword: String) async {
-        guard connectionState == .connected, !isChangingPassword else { return }
+    /// Returns false (and keeps the inline fields) when the router rejected it.
+    @discardableResult
+    func changeRouterPassword(current: String, newPassword: String) async -> Bool {
+        guard connectionState == .connected, !isChangingPassword else { return false }
         isChangingPassword = true
+        adminPasswordStatus = ""
         defer { isChangingPassword = false }
         do {
             try await api.changeRouterPassword(current: current, newPassword: newPassword)
             routerPassword = newPassword
             KeychainStore.save(newPassword, account: "openwrt_root_password")
             hapticSuccessTrigger += 1
-            showToast("管理密码已修改，本机保存的密码已同步更新")
+            adminPasswordStatus = "管理密码已修改，本机保存的密码已同步更新"
+            adminPasswordStatusIsError = false
+            showToast(adminPasswordStatus)
+            return true
         } catch {
-            showToast(error.localizedDescription, isError: true)
+            adminPasswordStatus = error.localizedDescription
+            adminPasswordStatusIsError = true
+            showToast(adminPasswordStatus, isError: true)
+            return false
         }
     }
 
