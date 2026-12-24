@@ -9,7 +9,7 @@
 
 > **本仓库是 [`yushu-ing/f50pro-suite`](https://github.com/yushu-ing/f50pro-suite) 的社区 fork**，在上游基础上新增（详见 [CHANGELOG](./CHANGELOG.md)）：
 > **多组上级 Wi-Fi 档案 + 自动选网**（路由器守护 · LuCI 页面 · 3D 控制台 / iOS 同款界面，家里 / 公司各记一组，掉线自动切换）、
-> **Tailscale 组网卡片与 iOS「组网」页签**、**iOS 短信列表修复**，以及 **Apple / iCloud 直连修复脚本**（解决 iPhone 连热点提示「无互联网连接」并自动掉回 5G）。
+> **Tailscale 组网卡片与 iOS「组网」页签**、**iOS 短信列表修复**、**Apple / iCloud 直连修复脚本**（解决 iPhone 连热点提示「无互联网连接」并自动掉回 5G），以及 **Surge 去广告模块移植到 OpenClash**（番茄小说 / 头条系广告域名在路由器层拦截，连热点的所有设备一起生效）。
 > 上游版权与 GPL-3.0 协议保持不变。
 
 <p align="center">
@@ -37,6 +37,7 @@
 | **5G + OpenClash 网络避坑脚本** | [`scripts/`](./scripts) | 实机验证 5 项调优：封堵 LAN IPv6 泄露、双端 AAAA 过滤、大陆 IP 绕过降发热、国内 DNS 防死锁与过滤 `0.0.0.0` 假节点、自动备份与 `--rollback` 回滚 |
 | **多组上级 Wi-Fi 档案 + 自动选网** | [`scripts/wifi-profiles/`](./scripts/wifi-profiles/README.md) | 家里 / 公司各记一组上级 Wi-Fi，当前 Wi-Fi 消失后约 20～60 秒自动切到信号最好的已记忆网络，都没有就走 5G；路由器守护 + LuCI「Wi-Fi 与中继 → 已记忆 Wi-Fi」页面，ubus 对象 `f50pro-wifi-profiles`，3D 控制台 / iOS / Android 内置同款卡片；刻意只在上游守护判定掉线后动作、120 秒冷却、失败退避，不打架 |
 | **Apple / iCloud 直连修复** | [`scripts/openclash-apple-direct.sh`](./scripts/openclash-apple-direct.sh) | iPhone 连热点提示「无互联网连接」并自动掉回 5G、推送收不到？一键让 Apple 域名绕过 fake-ip 并直连（`--check` 只读体检 / `--rollback` 回滚） |
+| **Surge 去广告模块 → OpenClash 规则集** | [`scripts/openclash-blockads/`](./scripts/openclash-blockads/) | 把手机 Surge 的 `blockAds.module`（番茄小说 / 抖音 / 头条系广告域名）转换成 mihomo classical 规则集，挂在 OpenClash 自定义规则最前面，连热点的所有设备共享；电脑一键 `deploy.sh`（临时 mihomo 实例预校验 → 备份 → 安装 → 接线 → 重启 → 实测），`--check` 只读体检 / `--rollback` 回滚；需要 MITM 的路径级规则无法移植，诚实声明 |
 | **离线双码说明书生成器** | [`tools/f50pro-card-generator.html`](./tools/f50pro-card-generator.html) | 100% 本地离线单文件 HTML：拖入 `openwrt-credentials.json` 或手动填密码，电脑屏直出 Wi-Fi + App 配对双码，并可导出高清 PNG（支持私密双码版 / 脱敏公开版） |
 | **AI 分级双系统刷机提示词** | [`prompts/ai-flash-prompts.md`](./prompts/ai-flash-prompts.md) | 强模型极简版 + 常规模型/国内白名单镜像源保姆版（带 Commit SHA 与 SHA-256 防篡改核验） |
 | **机型防砖与兼容对照表** | [`docs/device-compatibility.md`](./docs/device-compatibility.md) | 明确区分 `MU3356`（F50 Pro）与 `MU300`（普通 F50 / U30 Air），避免跨机型刷砖 |
@@ -162,6 +163,26 @@ ssh root@192.168.77.1 'sh -s -- --rollback' < scripts/openclash-apple-direct.sh
 三种方式任选：**3D 控制台「设置 → 修改管理密码」**（Android App 同）、**iOS「系统」页底部「修改管理密码」**、LuCI「系统 → 管理权 → 路由器密码」。App 里改会先验证当前密码，成功后自动更新 App 记住的密码，不用重新登录。
 
 > root 密码同时也是 SSH 密码。改完后：其他设备上的 App / 控制台要重新登录一次；刷机 kit 的 `openwrt-credentials.json` **不会自动更新**，kit 的脚本（重新 provision、`install.sh`、`deploy-to-f50.sh` 这类走 SSH 的）要手动把里面的 `password` 改掉。
+
+### 8. 把手机 Surge 的去广告模块搬到路由器上（番茄小说 / 抖音 / 头条系广告）
+
+手机 Surge 里装的 [`fmz200/wool_scripts`](https://github.com/fmz200/wool_scripts) `blockAds.module`（主要为了屏蔽番茄小说广告）只对**开着 Surge 的那台手机**生效；连 F50 热点的其它设备（另一台手机、iPad、电脑）享受不到。本仓库把它 `[Rule]` 段里**网络层拦得住的部分**——域名 / IP 规则和可表达的 `AND` 逻辑规则，约 2800 条——转换成 OpenClash / mihomo 的 classical 规则集，挂在 OpenClash 自定义规则最前面 `RULE-SET,blockAds,REJECT`，连热点的所有设备一起生效，手机不用再开 Surge：
+
+```bash
+# 电脑上一键部署：下载模块（GitHub 直连不通时走 BLOCKADS_PROXY）→ 转换 → 推送到 F50
+#   → 临时 mihomo 实例预校验（真加载一遍核对条数）→ 备份 → 安装 → 接线 → 重启 OpenClash → 实测
+BLOCKADS_PROXY=http://127.0.0.1:6152 scripts/openclash-blockads/deploy.sh root@192.168.77.1
+# 经 Tailscale 时把 root@192.168.77.1 换成 F50 的 tailnet 地址；已有模块文件加 --module=blockAds.module 免下载
+
+# 只读体检 / 回滚（核对运行时条数与首条规则，并经代理端口实测 ad.toutiao.com 是否被 502 拒绝）
+scripts/openclash-blockads/deploy.sh root@192.168.77.1 --check
+scripts/openclash-blockads/deploy.sh root@192.168.77.1 --rollback
+```
+
+- **诚实边界**：模块里 `[URL Rewrite]` / `[Script]` / `[MITM]` 的路径级规则（如 `/api/ad/`、`get_ads` 这类）需要 MITM 解密 HTTPS，路由器无法执行——这部分请在手机上继续用 Surge 模块，两者不冲突（路由器先拦域名，Surge 再拦路径）。`URL-REGEX` / `USER-AGENT` 规则同样无法移植。
+- **刻意放行的 5 个域名**：模块拒绝的 `launch.apple.com`、`icloud-amap.com`、`*.safebrowsing.apple` 是 Apple 的升级 / 地图 / 安全浏览功能域名而不是广告，路由器级 REJECT 会把 iPhone 搞坏（刚修好「无互联网连接」别再折腾），转换器默认剔除（`--no-safe-skip` 关掉，`--keep HOST` 可再放行别的）。
+- **和 Apple 直连修复的关系**：`RULE-SET,blockAds,REJECT` 排在 Apple 直连规则**前面**，但规则集里只有 Apple 的广告 / 埋点域名（`iad.*`、`metrics.apple.com`、`banners.itunes.apple.com` 等），`apple.com` / `icloud.com` 整段直连不受影响；部署后 `openclash-apple-direct.sh --check` 复核仍全部 OK。
+- 幂等：规则集内容没变且已接线时直接跳过重启；模块更新后重跑 `deploy.sh` 只换规则文件并重启。OpenClash 重启后 120 秒内没加载到规则集会自动回滚到应用前状态，备份在 `/root/f50pro-blockads-backup`。
 
 ---
 
