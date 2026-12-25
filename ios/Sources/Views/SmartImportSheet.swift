@@ -447,29 +447,66 @@ struct QRScannerSheet: View {
     var promptText: String = "对准代理订阅或节点二维码"
     let onScanned: (String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var unavailableReason: String? = nil
 
     var body: some View {
         NavigationStack {
             ZStack {
-                QRScannerRepresentable { code in
-                    onScanned(code)
-                    dismiss()
-                }
+                QRScannerRepresentable(
+                    onScanned: { code in
+                        onScanned(code)
+                        dismiss()
+                    },
+                    onUnavailable: { reason in
+                        unavailableReason = reason
+                    }
+                )
                 .ignoresSafeArea()
 
-                VStack {
-                    Spacer()
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.85), lineWidth: 2.5)
-                        .frame(width: 240, height: 240)
-                    Spacer()
-                    Text(promptText)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .liquidGlassCapsule()
-                        .padding(.bottom, 32)
+                if let reason = unavailableReason {
+                    VStack(spacing: 14) {
+                        Image(systemName: "camera.fill.badge.ellipsis")
+                            .font(.largeTitle)
+                            .foregroundStyle(.orange)
+                        Text("无法启动相机扫码")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(.white)
+                        Text(reason)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.85))
+                            .multilineTextAlignment(.center)
+                        HStack(spacing: 10) {
+                            if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                                Button("去系统设置开启") {
+                                    openURL(settingsURL)
+                                }
+                                .nativeGlassButton(prominent: true)
+                            }
+                            Button("改用相册识图") {
+                                dismiss()
+                            }
+                            .nativeGlassButton()
+                        }
+                    }
+                    .padding(22)
+                    .liquidGlassRounded(22)
+                    .padding(24)
+                } else {
+                    VStack {
+                        Spacer()
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.85), lineWidth: 2.5)
+                            .frame(width: 240, height: 240)
+                        Spacer()
+                        Text(promptText)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .liquidGlassCapsule()
+                            .padding(.bottom, 32)
+                    }
                 }
             }
             .navigationTitle("扫一扫")
@@ -485,10 +522,12 @@ struct QRScannerSheet: View {
 
 private struct QRScannerRepresentable: UIViewControllerRepresentable {
     let onScanned: (String) -> Void
+    let onUnavailable: (String) -> Void
 
     func makeUIViewController(context: Context) -> QRScannerViewController {
         let vc = QRScannerViewController()
         vc.onScanned = onScanned
+        vc.onUnavailable = onUnavailable
         return vc
     }
 
@@ -501,6 +540,7 @@ private struct SendableCaptureSession: @unchecked Sendable {
 
 private final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     var onScanned: ((String) -> Void)?
+    var onUnavailable: ((String) -> Void)?
     private let session = AVCaptureSession()
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var hasHandled = false
@@ -509,13 +549,42 @@ private final class QRScannerViewController: UIViewController, AVCaptureMetadata
         super.viewDidLoad()
         view.backgroundColor = .black
 
+        let auth = AVCaptureDevice.authorizationStatus(for: .video)
+        switch auth {
+        case .authorized:
+            configureCaptureSession()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if granted {
+                        self.configureCaptureSession()
+                    } else {
+                        self.onUnavailable?("相机权限被拒绝，请在系统设置开启权限，或关闭后使用「相册二维码」识别。")
+                    }
+                }
+            }
+        case .denied, .restricted:
+            onUnavailable?("未授权使用相机，请在系统设置中开启相机权限，或直接返回使用「相册二维码」识别。")
+        @unknown default:
+            onUnavailable?("当前设备暂不支持相机扫码，请改用「相册二维码」识别。")
+        }
+    }
+
+    private func configureCaptureSession() {
         guard let device = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input) else { return }
+              session.canAddInput(input) else {
+            onUnavailable?("未检测到可用后置摄像头，请返回使用「相册二维码」导入。")
+            return
+        }
 
         session.addInput(input)
         let output = AVCaptureMetadataOutput()
-        guard session.canAddOutput(output) else { return }
+        guard session.canAddOutput(output) else {
+            onUnavailable?("二维码识别通道初始化失败，请改用「相册二维码」。")
+            return
+        }
         session.addOutput(output)
         output.setMetadataObjectsDelegate(self, queue: .main)
         output.metadataObjectTypes = [.qr]

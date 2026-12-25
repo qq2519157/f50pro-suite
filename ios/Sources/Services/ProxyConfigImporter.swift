@@ -30,6 +30,12 @@ struct ConvertedProxyNode: Identifiable, Sendable {
     let yamlBlock: String   // Ready-to-embed YAML item block (indented under proxies:)
 }
 
+struct HardenedYAMLResult: Sendable {
+    let yaml: String
+    let removedFakeNodes: [String]
+    let dnsHardened: Bool
+}
+
 enum ProxyImportError: LocalizedError {
     case emptyInput
     case unrecognizedFormat
@@ -117,29 +123,376 @@ enum ProxyConfigImporter {
         }
 
         if looksLikeClashYAML(text) {
-            let count = countYAMLProxies(text)
-            return (text, "已拉取原生 Clash/Mihomo 配置（约 \(count) 个节点）", true)
+            let hardened = hardenClashYAML(text)
+            let count = countYAMLProxies(hardened.yaml)
+            let fakeNote = hardened.removedFakeNodes.isEmpty ? "" : " · 已剔除 \(hardened.removedFakeNodes.count) 个假节点"
+            return (hardened.yaml, "已拉取原生 Clash/Mihomo 配置（约 \(count) 个节点\(fakeNote) · 已加固国内 DNS）", true)
         }
 
         let nodes = deduplicateNames(parseShareURIsOrBase64(text))
         if !nodes.isEmpty {
-            let yaml = buildMihomoYAML(from: nodes, title: "从其他代理工具自动转换")
-            return (yaml, "已将小火箭/通用订阅自动转换为 Mihomo 配置（\(nodes.count) 个节点）", false)
+            let (cleanNodes, removedCount) = filterBogusNodes(nodes)
+            let yaml = buildMihomoYAML(from: cleanNodes, title: "从其他代理工具自动转换")
+            let fakeNote = removedCount > 0 ? "（已自动剔除 \(removedCount) 个 0.0.0.0/127.0.0.1 假节点）" : ""
+            return (yaml, "已将订阅自动转换为 Mihomo 配置（\(cleanNodes.count) 个节点\(fakeNote)）", false)
         }
 
         let confNodes = deduplicateNames(parseSurgeOrShadowrocketConf(text))
         if !confNodes.isEmpty {
-            let yaml = buildMihomoYAML(from: confNodes, title: "从 .conf 订阅自动转换")
-            return (yaml, "已将 .conf 配置自动转换为 Mihomo 配置（\(confNodes.count) 个节点）", false)
+            let (cleanNodes, removedCount) = filterBogusNodes(confNodes)
+            let yaml = buildMihomoYAML(from: cleanNodes, title: "从 .conf 订阅自动转换")
+            let fakeNote = removedCount > 0 ? "（已自动剔除 \(removedCount) 个假节点）" : ""
+            return (yaml, "已将 .conf 配置自动转换为 Mihomo 配置（\(cleanNodes.count) 个节点\(fakeNote)）", false)
         }
 
         throw ProxyImportError.unrecognizedFormat
     }
 
+    // MARK: - 2b. 5G Pitfall Hardening (Domestic DNS 223.5.5.5 / 119.29.29.29 + Bogus 0.0.0.0 / 127.0.0.1 Node Removal)
+
+    static let domesticDefaultNameservers = ["223.5.5.5", "119.29.29.29"]
+    static let domesticProxyNameservers = [
+        "223.5.5.5",
+        "119.29.29.29",
+        "https://dns.alidns.com/dns-query",
+        "https://doh.pub/dns-query"
+    ]
+
+    static func isBogusProxyServer(_ server: String) -> Bool {
+        var s = server.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if s.hasPrefix("[") && s.hasSuffix("]") {
+            s = String(s.dropFirst().dropLast())
+        }
+        guard !s.isEmpty else { return false }
+        if ["0.0.0.0", "127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1"].contains(s) {
+            return true
+        }
+        if s.hasPrefix("127.") {
+            let parts = s.split(separator: ".")
+            if parts.count == 4 && parts.allSatisfy({ Int($0).map { (0...255).contains($0) } ?? false }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    static func filterBogusNodes(_ nodes: [ConvertedProxyNode]) -> (kept: [ConvertedProxyNode], removedCount: Int) {
+        let real = nodes.filter { !isBogusProxyServer($0.server) }
+        if !real.isEmpty {
+            return (real, nodes.count - real.count)
+        }
+        return (nodes, 0)
+    }
+
+    static func hardenClashYAML(_ rawYAML: String) -> HardenedYAMLResult {
+        var lines = rawYAML.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var removedFakeNodes: [String] = []
+
+        func findTopSection(_ arr: [String], key: String) -> (start: Int, end: Int)? {
+            guard let start = arr.firstIndex(where: { line in
+                let t = line.trimmingCharacters(in: .whitespaces)
+                guard !line.hasPrefix(" ") && !line.hasPrefix("\t") else { return false }
+                if t == "\(key):" { return true }
+                if t.hasPrefix("\(key):") {
+                    let rest = t.dropFirst(key.count + 1).trimmingCharacters(in: .whitespaces)
+                    return rest.isEmpty || rest.hasPrefix("#")
+                }
+                return false
+            }) else { return nil }
+            var end = start + 1
+            while end < arr.count {
+                let l = arr[end]
+                if !l.isEmpty && !l.hasPrefix(" ") && !l.hasPrefix("\t") && !l.hasPrefix("#") && !l.hasPrefix("-") {
+                    break
+                }
+                end += 1
+            }
+            return (start, end)
+        }
+
+        func unquoteScalar(_ raw: String) -> String {
+            let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if (s.hasPrefix("\"") && s.hasSuffix("\"")) || (s.hasPrefix("'") && s.hasSuffix("'")) {
+                return String(s.dropFirst().dropLast())
+                    .replacingOccurrences(of: "\\\"", with: "\"")
+                    .replacingOccurrences(of: "\\\\", with: "\\")
+            }
+            return s
+        }
+
+        func extractInlineField(_ line: String, field: String) -> String? {
+            let pattern = "(?:^|[,\\{]\\s*)\(field)\\s*:\\s*(\"([^\"\\\\]|\\\\.)*\"|'[^']*'|[^,\\}\\]]+)"
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+                  match.numberOfRanges > 1,
+                  let range = Range(match.range(at: 1), in: line) else { return nil }
+            return unquoteScalar(String(line[range]))
+        }
+
+        func leadingSpaces(_ line: String) -> Int {
+            line.prefix(while: { $0 == " " || $0 == "\t" }).count
+        }
+
+        // 1. Strip bogus 0.0.0.0 / 127.0.0.1 / 127.x / localhost / ::1 proxies
+        if let pSec = findTopSection(lines, key: "proxies") {
+            let secLines = Array(lines[(pSec.start + 1)..<pSec.end])
+            var chunks: [[String]] = []
+            var cur: [String]? = nil
+            for l in secLines {
+                let t = l.trimmingCharacters(in: .whitespaces)
+                if t.hasPrefix("- ") || t.hasPrefix("-{") {
+                    if let c = cur { chunks.append(c) }
+                    cur = [l]
+                } else if cur != nil {
+                    cur?.append(l)
+                } else {
+                    chunks.append([l])
+                }
+            }
+            if let c = cur { chunks.append(c) }
+
+            struct ParsedItem { let chunk: [String]; let isProxy: Bool; let bogus: Bool; let name: String }
+            let parsed: [ParsedItem] = chunks.map { chunk in
+                let first = chunk.first ?? ""
+                let ft = first.trimmingCharacters(in: .whitespaces)
+                guard ft.hasPrefix("- ") || ft.hasPrefix("-{") else {
+                    return ParsedItem(chunk: chunk, isProxy: false, bogus: false, name: "")
+                }
+                var name = ""
+                var server = ""
+                if ft.hasPrefix("- {") || ft.hasPrefix("-{") {
+                    name = extractInlineField(first, field: "name") ?? ""
+                    server = extractInlineField(first, field: "server") ?? ""
+                } else {
+                    for cl in chunk {
+                        let ct = cl.trimmingCharacters(in: .whitespaces)
+                        let stripped = ct.hasPrefix("- ") ? String(ct.dropFirst(2)).trimmingCharacters(in: .whitespaces) : ct
+                        if name.isEmpty && stripped.hasPrefix("name:") {
+                            let v = String(stripped.dropFirst(5)).components(separatedBy: " #").first ?? ""
+                            name = unquoteScalar(v)
+                        } else if server.isEmpty && stripped.hasPrefix("server:") {
+                            let v = String(stripped.dropFirst(7)).components(separatedBy: " #").first ?? ""
+                            server = unquoteScalar(v)
+                        }
+                    }
+                }
+                return ParsedItem(chunk: chunk, isProxy: true, bogus: isBogusProxyServer(server), name: name)
+            }
+
+            let realCount = parsed.filter { $0.isProxy && !$0.bogus }.count
+            if realCount > 0 {
+                var kept: [String] = []
+                for it in parsed {
+                    if it.isProxy && it.bogus {
+                        if !it.name.isEmpty { removedFakeNodes.append(it.name) }
+                    } else {
+                        kept.append(contentsOf: it.chunk)
+                    }
+                }
+                lines.replaceSubrange((pSec.start + 1)..<pSec.end, with: kept)
+            }
+        }
+
+        // 2. Strip removed fake node names from proxy-groups & tighten url-test/fallback intervals
+        let bogusSet = Set(removedFakeNodes)
+        if let gSec = findTopSection(lines, key: "proxy-groups") {
+            let secLines = Array(lines[(gSec.start + 1)..<gSec.end])
+            var groups: [[String]] = []
+            var cur: [String]? = nil
+            for l in secLines {
+                let ind = leadingSpaces(l)
+                let t = l.trimmingCharacters(in: .whitespaces)
+                if ind <= 4 && (t.hasPrefix("- ") || t.hasPrefix("-{")) {
+                    if let c = cur { groups.append(c) }
+                    cur = [l]
+                } else if cur != nil {
+                    cur?.append(l)
+                } else {
+                    groups.append([l])
+                }
+            }
+            if let c = cur { groups.append(c) }
+
+            var rebuilt: [String] = []
+            for grp in groups {
+                var outGrp = grp
+                let joined = grp.joined(separator: "\n").lowercased()
+                let isUrlTest = joined.contains("type: url-test")
+                let isAutoGroup = isUrlTest || joined.contains("type: fallback") || joined.contains("type: load-balance")
+
+                if !bogusSet.isEmpty {
+                    if let pIdx = outGrp.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "proxies:" }) {
+                        let baseInd = leadingSpaces(outGrp[pIdx])
+                        var pEnd = pIdx + 1
+                        while pEnd < outGrp.count {
+                            let ln = outGrp[pEnd]
+                            let tr = ln.trimmingCharacters(in: .whitespaces)
+                            if tr.isEmpty || tr.hasPrefix("#") { pEnd += 1; continue }
+                            let ind = leadingSpaces(ln)
+                            if ind < baseInd || (ind == baseInd && !tr.hasPrefix("-")) { break }
+                            pEnd += 1
+                        }
+                        let entries = Array(outGrp[(pIdx + 1)..<pEnd])
+                        let filtered = entries.filter { ln in
+                            let tr = ln.trimmingCharacters(in: .whitespaces)
+                            guard tr.hasPrefix("- ") else { return true }
+                            let val = String(tr.dropFirst(2)).components(separatedBy: " #").first ?? ""
+                            return !bogusSet.contains(unquoteScalar(val))
+                        }
+                        if filtered.contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("- ") }) {
+                            outGrp.replaceSubrange((pIdx + 1)..<pEnd, with: filtered)
+                        }
+                    } else {
+                        outGrp = outGrp.map { ln in
+                            guard let pRange = ln.range(of: "proxies:"),
+                                  let openIdx = ln[pRange.upperBound...].firstIndex(of: "["),
+                                  let closeIdx = ln.lastIndex(of: "]"),
+                                  openIdx < closeIdx else { return ln }
+                            let inside = String(ln[ln.index(after: openIdx)..<closeIdx])
+                            let items = inside.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                            let kept = items.filter { !bogusSet.contains(unquoteScalar($0)) }
+                            guard !kept.isEmpty else { return ln }
+                            return String(ln[...openIdx]) + kept.joined(separator: ", ") + String(ln[closeIdx...])
+                        }
+                    }
+                }
+
+                let firstTrimmed = (outGrp.first ?? "").trimmingCharacters(in: .whitespaces)
+                if isAutoGroup && !firstTrimmed.hasPrefix("- {") && !firstTrimmed.hasPrefix("-{") {
+                    let keyIndent: String = {
+                        for l in outGrp.dropFirst() {
+                            let t = l.trimmingCharacters(in: .whitespaces)
+                            if !t.isEmpty && !t.hasPrefix("#") && !t.hasPrefix("-") && t.contains(":") {
+                                return String(l.prefix(leadingSpaces(l)))
+                            }
+                        }
+                        return "    "
+                    }()
+                    var hasInterval = false
+                    var hasLazy = false
+                    var hasTolerance = false
+                    outGrp = outGrp.map { ln in
+                        let t = ln.trimmingCharacters(in: .whitespaces)
+                        if t.hasPrefix("interval:") {
+                            hasInterval = true
+                            let numStr = String(t.dropFirst(9)).trimmingCharacters(in: .whitespaces).components(separatedBy: " ").first ?? ""
+                            if let val = Int(numStr), (val <= 0 || val > 300) {
+                                return "\(keyIndent)interval: 300"
+                            }
+                            return ln
+                        }
+                        if t.hasPrefix("lazy:") {
+                            hasLazy = true
+                            return "\(keyIndent)lazy: true"
+                        }
+                        if t.hasPrefix("tolerance:") {
+                            hasTolerance = true
+                        }
+                        return ln
+                    }
+                    var extra: [String] = []
+                    if !hasInterval { extra.append("\(keyIndent)interval: 300") }
+                    if !hasLazy { extra.append("\(keyIndent)lazy: true") }
+                    if isUrlTest && !hasTolerance { extra.append("\(keyIndent)tolerance: 80") }
+                    if !extra.isEmpty {
+                        let ins = outGrp.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("proxies:") }) ?? outGrp.count
+                        outGrp.insert(contentsOf: extra, at: max(1, ins))
+                    }
+                }
+                rebuilt.append(contentsOf: outGrp)
+            }
+            lines.replaceSubrange((gSec.start + 1)..<gSec.end, with: rebuilt)
+        }
+
+        // 3. Ensure domestic default-nameserver + proxy-server-nameserver + respect-rules & drop doh.dns.sb
+        if let dSec = findTopSection(lines, key: "dns") {
+            var sec = Array(lines[(dSec.start + 1)..<dSec.end]).filter { !$0.lowercased().contains("doh.dns.sb") }
+
+            func replaceOrInsertDNSList(_ arr: inout [String], key: String, required: [String], preserveExisting: Bool) {
+                if let idx = arr.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("\(key):") }) {
+                    let indCount = leadingSpaces(arr[idx])
+                    let ind = String(arr[idx].prefix(indCount))
+                    let rest = arr[idx].trimmingCharacters(in: .whitespaces).dropFirst(key.count + 1).trimmingCharacters(in: .whitespaces)
+                    var end = idx + 1
+                    var existing: [String] = []
+                    if rest.hasPrefix("[") && rest.hasSuffix("]") {
+                        let inner = String(rest.dropFirst().dropLast())
+                        existing = inner.split(separator: ",").map { unquoteScalar(String($0)) }.filter { !$0.isEmpty }
+                    } else {
+                        while end < arr.count {
+                            let ln = arr[end]
+                            let tr = ln.trimmingCharacters(in: .whitespaces)
+                            if tr.isEmpty || tr.hasPrefix("#") { end += 1; continue }
+                            let lInd = leadingSpaces(ln)
+                            if lInd <= indCount && !tr.hasPrefix("-") { break }
+                            if tr.hasPrefix("- ") {
+                                let v = String(tr.dropFirst(2)).components(separatedBy: " #").first ?? ""
+                                let clean = unquoteScalar(v)
+                                if !clean.isEmpty { existing.append(clean) }
+                            }
+                            end += 1
+                        }
+                    }
+                    var merged = required
+                    if preserveExisting {
+                        for item in existing where !merged.contains(item) {
+                            merged.append(item)
+                        }
+                    }
+                    let replacement = ["\(ind)\(key):"] + merged.map { "\(ind)  - \($0)" }
+                    arr.replaceSubrange(idx..<end, with: replacement)
+                } else {
+                    arr.append("  \(key):")
+                    arr.append(contentsOf: required.map { "    - \($0)" })
+                }
+            }
+
+            replaceOrInsertDNSList(&sec, key: "default-nameserver", required: domesticDefaultNameservers, preserveExisting: true)
+            replaceOrInsertDNSList(&sec, key: "proxy-server-nameserver", required: domesticProxyNameservers, preserveExisting: false)
+
+            if let rrIdx = sec.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("respect-rules:") }) {
+                let ind = String(sec[rrIdx].prefix(leadingSpaces(sec[rrIdx])))
+                sec[rrIdx] = "\(ind)respect-rules: true"
+            } else {
+                sec.append("  respect-rules: true")
+            }
+
+            lines.replaceSubrange((dSec.start + 1)..<dSec.end, with: sec)
+        } else {
+            let dnsBlock = [
+                "dns:",
+                "  enable: true",
+                "  ipv6: false",
+                "  enhanced-mode: fake-ip",
+                "  default-nameserver:"
+            ] + domesticDefaultNameservers.map { "    - \($0)" } + [
+                "  proxy-server-nameserver:"
+            ] + domesticProxyNameservers.map { "    - \($0)" } + [
+                "  respect-rules: true",
+                "  nameserver:",
+                "    - https://doh.pub/dns-query",
+                "    - https://dns.alidns.com/dns-query"
+            ]
+            if let pIdx = lines.firstIndex(where: { !$0.hasPrefix(" ") && $0.trimmingCharacters(in: .whitespaces).hasPrefix("proxies:") }) {
+                lines.insert(contentsOf: dnsBlock + [""], at: pIdx)
+            } else {
+                lines.append("")
+                lines.append(contentsOf: dnsBlock)
+            }
+        }
+
+        return HardenedYAMLResult(
+            yaml: lines.joined(separator: "\n"),
+            removedFakeNodes: removedFakeNodes,
+            dnsHardened: true
+        )
+    }
+
     // MARK: - 3. Build Production-Ready Mihomo / OpenClash YAML
 
     static func buildMihomoYAML(from nodes: [ConvertedProxyNode], title: String = "F50Pro 导入配置") -> String {
-        let deduped = deduplicateNames(nodes)
+        let (filtered, _) = filterBogusNodes(nodes)
+        let deduped = deduplicateNames(filtered)
         let quotedNames = deduped.map { "      - \(yamlQuote($0.name))" }.joined(separator: "\n")
         let proxiesBlock = deduped.map(\.yamlBlock).joined(separator: "\n")
 
@@ -192,7 +545,8 @@ enum ProxyConfigImporter {
             type: url-test
             url: http://www.gstatic.com/generate_204
             interval: 300
-            tolerance: 60
+            lazy: true
+            tolerance: 80
             proxies:
         \(quotedNames)
 

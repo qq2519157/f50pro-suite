@@ -31,7 +31,11 @@ object PairingParser {
                 val obj = JSONObject(trimmed)
                 val pw = obj.optString("password", "").ifBlank { obj.optString("root_password", "") }
                 if (pw.isNotBlank()) {
-                    val host = obj.optString("host", "192.168.77.1").trim().ifBlank { "192.168.77.1" }
+                    val host = obj.optString("host", "")
+                        .ifBlank { obj.optString("ip", "") }
+                        .ifBlank { obj.optString("router_host", "") }
+                        .trim()
+                        .ifBlank { "192.168.77.1" }
                     return PairingPayload(host, pw)
                 }
             }

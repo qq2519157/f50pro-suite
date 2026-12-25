@@ -106,6 +106,26 @@
       repeaterConnected: false,
       repeaterSSID: "",
       repeaterIP: "",
+      networkAudit: {
+        available: true,
+        lanIPv6Disabled: true,
+        aaaaFiltered: true,
+        lowHeatSpeedEnabled: true,
+        autoUpdateEnabled: true,
+        overwriteHookInstalled: true,
+        changeMarkerClear: true,
+        dnsmasqSection: "cfg01411c",
+        items: [
+          { id: "sim", title: "外置实体 SIM 1 优先状态", detail: "当前使用卡 4（外置 SIM 1），5G SA 满格在线", passed: true },
+          { id: "ipv6", title: "封堵 5G LAN IPv6 泄露（防手机转圈）", detail: "已关闭 LAN RA / DHCPv6 / NDP 广播", passed: true },
+          { id: "aaaa", title: "双端开启 AAAA DNS 过滤", detail: "dnsmasq 与 OpenClash 均已开启 AAAA 过滤", passed: true },
+          { id: "speed", title: "大陆 IP 绕过降发热 + 提速与定时更新", detail: "china_ip_route / 嗅探 / TCP 并发 / 统一延迟 / 定时更新已全开", passed: true },
+          { id: "hook", title: "国内 DNS（223.5.5.5/119.29.29.29）与 0.0.0.0 假节点覆写钩子", detail: "永久覆写钩子已安装（防 5G DNS 死锁 + 剔除假节点）", passed: true },
+          { id: "marker", title: "OpenClash 切配置状态标记（/tmp/openclash.change）", detail: "无残留状态标记，切换配置可正常生效", passed: true },
+        ],
+        passedCount: 6,
+        issueCount: 0,
+      },
     };
   }
 
@@ -233,6 +253,67 @@
     return origSetProxyMode(pmode);
   };
 
+  const origSwitchSim = switchSim;
+  switchSim = async function (cardId) {
+    if (window.__f50DemoMode) {
+      app.snap.activeCard = cardId;
+      app.snap.simCards = app.snap.simCards.map((c) => Object.assign({}, c, { isActive: c.cardId === cardId }));
+      renderAll();
+      updateAndroidUiDecor();
+      haptic("medium");
+      showToast(`演示：已切换至卡 ${cardId}`, "ok");
+      return;
+    }
+    return origSwitchSim(cardId);
+  };
+
+  const origApplyOpt = applyNetworkOptimizations;
+  applyNetworkOptimizations = async function () {
+    if (window.__f50DemoMode) {
+      if (app.snap.networkAudit && Array.isArray(app.snap.networkAudit.items)) {
+        app.snap.networkAudit.items.forEach((it) => { it.passed = true; });
+        app.snap.networkAudit.passedCount = app.snap.networkAudit.items.length;
+        app.snap.networkAudit.issueCount = 0;
+      }
+      renderAll();
+      updateAndroidUiDecor();
+      haptic("medium");
+      showToast("演示：全部 5G 暗坑已一键加固完成", "ok");
+      return;
+    }
+    return origApplyOpt();
+  };
+
+  const origSelectFastest = selectFastestNode;
+  selectFastestNode = async function () {
+    if (window.__f50DemoMode) {
+      await selectNode(app.selectedGroup || "出口选择", "香港直连-01");
+      return;
+    }
+    return origSelectFastest();
+  };
+
+  const origTestGroup = testActiveGroupDelay;
+  testActiveGroupDelay = async function () {
+    if (window.__f50DemoMode) {
+      haptic("light");
+      showToast("演示：全组测速完成（最快 香港直连-01 · 44 ms）", "ok");
+      return;
+    }
+    return origTestGroup();
+  };
+
+  const origPingSingle = pingSingleNode;
+  pingSingleNode = async function (nodeName) {
+    if (window.__f50DemoMode) {
+      const d = (app.proxyNodes[nodeName] && app.proxyNodes[nodeName].delayMs) || 68;
+      haptic("light");
+      showToast(`演示：${nodeName} 延迟 ${d} ms`, "ok");
+      return;
+    }
+    return origPingSingle(nodeName);
+  };
+
   // 5. Inject Native Android UI Enhancements (QR Pairing, Demo Banner, Staged Config Card, Footer)
   function injectNativeControls() {
     // 5a. Connect modal: native QR camera + gallery buttons & demo toggle
@@ -355,7 +436,7 @@
     const footers = document.querySelectorAll("#tab-device .muted");
     if (footers.length) {
       const last = footers[footers.length - 1];
-      last.innerHTML = "F50 Pro Android v1.7.0 · 3D 控制台原生伴侣版<br/>支持扫码免密配对、手机 5G 离线暂存订阅与免部署直连 · 与中兴通讯官方无关";
+      last.innerHTML = "F50 Pro Android v1.8.0 · 3D 控制台原生伴侣版<br/>支持扫码免密配对、5G 一键防坑自愈、手机 5G 离线暂存订阅与免部署直连 · 与中兴通讯官方无关";
     }
 
     // 5e. Native JSON preference export (replaces WebView blob download)
@@ -413,12 +494,13 @@
       const data = await resp.json();
       if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
       const rawBody = String(data.body || "");
-      const { yaml, convertedNodes } = convertInputToMihomoYAML(rawBody);
+      const { yaml, convertedNodes, removedFakeNodes } = convertInputToMihomoYAML(rawBody);
       if (!yaml) throw new Error("拉取到的内容不是有效 YAML 或节点订阅");
       const filename = sanitizeYamlFilename(rawName);
+      const fakeSuffix = removedFakeNodes && removedFakeNodes.length ? ` · 已剔除 ${removedFakeNodes.length} 个假节点` : "";
       const summary = convertedNodes
-        ? `已离线编译 ${convertedNodes.length} 条节点（${Math.max(1, Math.round(yaml.length / 1024))} KB）`
-        : `已离线拉取完整配置（${Math.max(1, Math.round(yaml.length / 1024))} KB）`;
+        ? `已离线编译 ${convertedNodes.length} 条节点并补齐国内 DNS${fakeSuffix}（${Math.max(1, Math.round(yaml.length / 1024))} KB）`
+        : `已离线拉取并加固国内 DNS${fakeSuffix}（${Math.max(1, Math.round(yaml.length / 1024))} KB）`;
       if (Native && typeof Native.saveStagedConfig === "function") {
         Native.saveStagedConfig(filename, yaml, summary);
       }
@@ -441,15 +523,16 @@
       showToast("请先选择文件或粘贴配置文本/节点链接", "err");
       return;
     }
-    const { yaml, convertedNodes } = convertInputToMihomoYAML(rawInput);
+    const { yaml, convertedNodes, removedFakeNodes } = convertInputToMihomoYAML(rawInput);
     if (!yaml) {
       showToast("未识别到有效 YAML 或标准协议配置链接", "err");
       return;
     }
     const filename = sanitizeYamlFilename(rawName);
+    const fakeSuffix = removedFakeNodes && removedFakeNodes.length ? ` · 已剔除 ${removedFakeNodes.length} 个假节点` : "";
     const summary = convertedNodes
-      ? `本地编译 ${convertedNodes.length} 条节点（${Math.max(1, Math.round(yaml.length / 1024))} KB）`
-      : `本地 YAML 配置（${Math.max(1, Math.round(yaml.length / 1024))} KB）`;
+      ? `本地编译 ${convertedNodes.length} 条节点并补齐国内 DNS${fakeSuffix}（${Math.max(1, Math.round(yaml.length / 1024))} KB）`
+      : `本地 YAML 已加固国内 DNS${fakeSuffix}（${Math.max(1, Math.round(yaml.length / 1024))} KB）`;
     if (Native && typeof Native.saveStagedConfig === "function") {
       Native.saveStagedConfig(filename, yaml, summary);
     }
@@ -472,7 +555,8 @@
     if (!staged || !staged.yaml) return;
     const filename = sanitizeYamlFilename(staged.name || "f50pro-staged");
     try {
-      showToast(`正在推送 ${filename} 到 OpenClash...`);
+      showToast(`正在清理状态标记并推送 ${filename} 到 OpenClash...`);
+      if (typeof clearOpenClashChangeMarker === "function") await clearOpenClashChangeMarker();
       await ensureLuCISession();
       const fd = new FormData();
       fd.append("file", new Blob([staged.yaml], { type: "application/x-yaml" }), filename);
@@ -481,7 +565,9 @@
         credentials: "include",
         body: fd,
       });
+      if (up.status === 403) { app.luciAuthed = false; throw new Error("LuCI 会话失效，请重试"); }
       if (!up.ok) throw new Error(`上传失败 HTTP ${up.status}`);
+      try { const j = await up.clone().json(); if (j && j.status === "error") throw new Error(j.message || "保存配置失败"); } catch (je) { if (je && je.message && !je.message.includes("JSON")) throw je; }
       const act = await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/action`, {
         method: "POST",
         credentials: "include",
@@ -598,6 +684,7 @@
     const openModals = document.querySelectorAll(".modal-overlay.open");
     if (openModals.length > 0) {
       openModals.forEach((m) => m.classList.remove("open"));
+      if (typeof syncBodyModalLock === "function") syncBodyModalLock();
       return true;
     }
     if (app.activeTab && app.activeTab !== "overview") {

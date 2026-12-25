@@ -10,7 +10,7 @@ import org.json.JSONObject
 
 class F50NativeBridge(
     private val activity: MainActivity,
-    private val getInsetsProvider: () -> Pair<Int, Int>
+    private val getInsetsProvider: () -> IntArray
 ) {
     private val appPrefs by lazy {
         activity.applicationContext.getSharedPreferences("f50_android_v17", Context.MODE_PRIVATE)
@@ -23,8 +23,17 @@ class F50NativeBridge(
 
     @JavascriptInterface
     fun getSafeInsetsJson(): String {
-        val (top, bottom) = getInsetsProvider()
-        return JSONObject().put("top", top).put("bottom", bottom).toString()
+        val arr = getInsetsProvider()
+        val top = arr.getOrElse(0) { 0 }
+        val bottom = arr.getOrElse(1) { 0 }
+        val left = arr.getOrElse(2) { 0 }
+        val right = arr.getOrElse(3) { 0 }
+        return JSONObject()
+            .put("top", top)
+            .put("bottom", bottom)
+            .put("left", left)
+            .put("right", right)
+            .toString()
     }
 
     @JavascriptInterface

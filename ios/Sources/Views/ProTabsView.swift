@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ProWorkspaceView: View {
     @Bindable var store: F50Store
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         Group {
@@ -20,6 +21,8 @@ struct ProWorkspaceView: View {
                 ProSystemTab(store: store)
             }
         }
+        .frame(maxWidth: horizontalSizeClass == .regular ? 760 : .infinity)
+        .frame(maxWidth: .infinity)
         .transition(.opacity.combined(with: .scale(scale: 0.985)))
         .animation(.snappy(duration: 0.24), value: store.activeProTab)
     }
@@ -33,64 +36,86 @@ struct ProOverviewTab: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 14) {
-                // Compact Twin + Live Speed Header Card
-                HStack(spacing: 14) {
-                    let liveOrDemo = store.connectionState.isLiveOrDemo
-                    F50DeviceTwinView(
-                        wifiLED: liveOrDemo ? store.snapshot.wifiLED : .off,
-                        wifiEffect: liveOrDemo ? store.snapshot.wifiLEDEffect : .solid,
-                        netLED: liveOrDemo ? store.snapshot.netLED : .off,
-                        netEffect: liveOrDemo ? store.snapshot.netLEDEffect : .solid,
-                        isOnline: liveOrDemo && store.snapshot.cellularOnline,
-                        compact: true
-                    ) {
-                        Task { await store.toggleOpenClash() }
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(liveOrDemo ? (store.snapshot.networkType + " · " + store.snapshot.operatorName) : store.connectionState.badgeText)
-                            .font(.headline.weight(.bold))
-                        Text(liveOrDemo ? store.snapshot.matchedLEDName : "设备离线或正在重连，恢复后自动同步")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("下行").font(.caption2).foregroundStyle(.secondary)
-                                Text(liveOrDemo ? DeviceSnapshot.formatSpeed(store.snapshot.downBps) : "—")
-                                    .font(.caption.weight(.bold).monospacedDigit())
-                            }
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("上行").font(.caption2).foregroundStyle(.secondary)
-                                Text(liveOrDemo ? DeviceSnapshot.formatSpeed(store.snapshot.upBps) : "—")
-                                    .font(.caption.weight(.bold).monospacedDigit())
-                            }
+                // Compact Twin + Live Speed Header Card (or Generic OpenWrt Header)
+                if store.snapshot.deviceProfile == .f50Pro {
+                    HStack(spacing: 14) {
+                        let liveOrDemo = store.connectionState.isLiveOrDemo
+                        F50DeviceTwinView(
+                            wifiLED: liveOrDemo ? store.snapshot.wifiLED : .off,
+                            wifiEffect: liveOrDemo ? store.snapshot.wifiLEDEffect : .solid,
+                            netLED: liveOrDemo ? store.snapshot.netLED : .off,
+                            netEffect: liveOrDemo ? store.snapshot.netLEDEffect : .solid,
+                            isOnline: liveOrDemo && store.snapshot.cellularOnline,
+                            compact: true
+                        ) {
+                            Task { await store.toggleOpenClash() }
                         }
 
-                        SpeedSparkline(values: store.downSpeedHistory, tint: liveOrDemo ? store.snapshot.netLED.swiftUIColor : .gray)
-                            .frame(height: 28)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(14)
-                .liquidGlassRounded(22)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(liveOrDemo ? (store.snapshot.networkType + " · " + store.snapshot.operatorName) : store.connectionState.badgeText)
+                                .font(.headline.weight(.bold))
+                            Text(liveOrDemo ? store.snapshot.matchedLEDName : "设备离线或正在重连，恢复后自动同步")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
 
-                // 5G RF Telemetry Grid
-                VStack(alignment: .leading, spacing: 10) {
-                    sectionHeader("5G 射频与基站遥测", trailing: "\(store.snapshot.band) · \(store.snapshot.bandwidthMHz) MHz")
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("下行").font(.caption2).foregroundStyle(.secondary)
+                                    Text(liveOrDemo ? DeviceSnapshot.formatSpeed(store.snapshot.downBps) : "—")
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                }
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("上行").font(.caption2).foregroundStyle(.secondary)
+                                    Text(liveOrDemo ? DeviceSnapshot.formatSpeed(store.snapshot.upBps) : "—")
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                }
+                            }
 
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        rfMetric("RSRP", String(format: "%.1f dBm", store.snapshot.rsrp), store.snapshot.signalQualityColor)
-                        rfMetric("SINR", String(format: "%.1f dB", store.snapshot.sinr), .blue)
-                        rfMetric("RSRQ", String(format: "%.1f dB", store.snapshot.rsrq), .primary)
-                        rfMetric("PCI", "\(store.snapshot.pci)", .primary)
-                        rfMetric("ARFCN", "\(store.snapshot.arfcn)", .primary)
-                        rfMetric("协商速率", "\(store.snapshot.qosDownMbps)/\(store.snapshot.qosUpMbps)M", .green)
+                            SpeedSparkline(values: store.downSpeedHistory, tint: liveOrDemo ? store.snapshot.netLED.swiftUIColor : .gray)
+                                .frame(height: 28)
+                        }
+                        Spacer(minLength: 0)
                     }
+                    .padding(14)
+                    .liquidGlassRounded(22)
+                } else {
+                    HStack(spacing: 12) {
+                        Image(systemName: store.snapshot.capabilities.supportsMu300Dash ? "antenna.radiowaves.left.and.right" : "wifi.router.fill")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(.cyan)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(Color.cyan.opacity(0.16)))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.snapshot.model)
+                                .font(.headline.weight(.bold))
+                            Text("\(store.snapshot.deviceProfile.shortName) · \(store.snapshot.openwrtRelease)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(14)
+                    .liquidGlassRounded(22)
                 }
-                .padding(14)
-                .liquidGlassRounded(22)
+
+                // 5G RF Telemetry Grid (only when mu300dash is present)
+                if store.snapshot.capabilities.supportsMu300Dash {
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionHeader("5G 射频与基站遥测", trailing: "\(store.snapshot.band) · \(store.snapshot.bandwidthMHz) MHz")
+
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                            rfMetric("RSRP", String(format: "%.1f dBm", store.snapshot.rsrp), store.snapshot.signalQualityColor)
+                            rfMetric("SINR", String(format: "%.1f dB", store.snapshot.sinr), .blue)
+                            rfMetric("RSRQ", String(format: "%.1f dB", store.snapshot.rsrq), .primary)
+                            rfMetric("PCI", "\(store.snapshot.pci)", .primary)
+                            rfMetric("ARFCN", "\(store.snapshot.arfcn)", .primary)
+                            rfMetric("协商速率", "\(store.snapshot.qosDownMbps)/\(store.snapshot.qosUpMbps)M", .green)
+                        }
+                    }
+                    .padding(14)
+                    .liquidGlassRounded(22)
+                }
 
                 // Thermal, Storage & Data Quota Ring
                 VStack(alignment: .leading, spacing: 10) {
@@ -135,52 +160,54 @@ struct ProOverviewTab: View {
                 .padding(14)
                 .liquidGlassRounded(22)
 
-                // Live Physical LED Preview Test
-                VStack(alignment: .leading, spacing: 10) {
-                    sectionHeader("实机双灯规则与 4 秒点亮预览", trailing: "点按即亮")
-                    ForEach(store.snapshot.ledRules) { rule in
-                        Button {
-                            Task {
-                                await store.previewLEDOnHardware(
-                                    wifi: rule.wifiColor,
-                                    wifiEffect: rule.wifiEffect,
-                                    net: rule.netColor,
-                                    netEffect: rule.netEffect,
-                                    name: rule.name
-                                )
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                HStack(spacing: 4) {
-                                    LiveLEDDot(color: rule.wifiColor, effect: rule.wifiEffect, size: 10)
-                                    LiveLEDDot(color: rule.netColor, effect: rule.netEffect, size: 10)
+                // Live Physical LED Preview Test (F50 Pro only)
+                if store.snapshot.capabilities.supportsF50ProKeys && !store.snapshot.ledRules.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionHeader("实机双灯规则与 4 秒点亮预览", trailing: "点按即亮")
+                        ForEach(store.snapshot.ledRules) { rule in
+                            Button {
+                                Task {
+                                    await store.previewLEDOnHardware(
+                                        wifi: rule.wifiColor,
+                                        wifiEffect: rule.wifiEffect,
+                                        net: rule.netColor,
+                                        netEffect: rule.netEffect,
+                                        name: rule.name
+                                    )
                                 }
-                                Text(rule.name)
-                                    .font(.subheadline.weight(rule.isMatched ? .bold : .medium))
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                if rule.isMatched {
-                                    Text("生效中")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 2)
-                                        .background(Capsule().fill(Color.accentColor))
-                                } else {
-                                    Text("预览")
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    HStack(spacing: 4) {
+                                        LiveLEDDot(color: rule.wifiColor, effect: rule.wifiEffect, size: 10)
+                                        LiveLEDDot(color: rule.netColor, effect: rule.netEffect, size: 10)
+                                    }
+                                    Text(rule.name)
+                                        .font(.subheadline.weight(rule.isMatched ? .bold : .medium))
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    if rule.isMatched {
+                                        Text("生效中")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 2)
+                                            .background(Capsule().fill(Color.accentColor))
+                                    } else {
+                                        Text("预览")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(GlassWell(cornerRadius: 13) { Color.clear })
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(GlassWell(cornerRadius: 13) { Color.clear })
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(14)
+                    .liquidGlassRounded(22)
                 }
-                .padding(14)
-                .liquidGlassRounded(22)
 
                 // Connected LAN Clients
                 VStack(alignment: .leading, spacing: 10) {
@@ -461,155 +488,222 @@ struct ProNetworkTab: View {
     @Bindable var store: F50Store
     @State private var apSSID: String = ""
     @State private var apPassword: String = ""
+    @State private var revealApPassword: Bool = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 14) {
-                // 4-Way SIM Slot Matrix
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("4 路 SIM 卡槽矩阵")
-                                .font(.subheadline.weight(.bold))
-                            Text("双基带 A/B 通道互斥 · 当前卡 \(store.snapshot.activeCard)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                if !store.snapshot.capabilities.supportsF50ProKeys && !store.snapshot.capabilities.supportsMu300Dash && !store.snapshot.capabilities.supportsRepeater {
+                    VStack(spacing: 10) {
+                        Image(systemName: "wifi.router.fill")
+                            .font(.largeTitle)
+                            .foregroundStyle(.cyan)
+                        Text("通用 OpenWrt 网络兼容模式")
+                            .font(.headline.weight(.bold))
+                        Text("当前识别为「\(store.snapshot.deviceProfile.shortName)」，已自动隐藏 F50 Pro 专属 4 路 SIM 卡槽与并发中继控件；可直接点击下方进入 5G/OpenClash 避坑体检或打开 LuCI 网页后台。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        HStack(spacing: 10) {
+                            Button("5G 避坑体检") { store.showDiagnosticsSheet = true }
+                                .nativeGlassButton(prominent: true)
+                            Button("LuCI 后台") { store.openWebAdmin(.luci) }
+                                .nativeGlassButton()
                         }
-                        Spacer()
-                        Button {
-                            Task { await store.probeSims() }
-                        } label: {
-                            Label("检测有效卡", systemImage: "magnifyingglass")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .nativeGlassButton()
                     }
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                    .liquidGlassRounded(22)
+                }
 
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                        ForEach(store.snapshot.simCards) { card in
-                            Button {
-                                guard !card.isActive else { return }
-                                Task { await store.switchSimCard(card) }
-                            } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    HStack {
-                                        Text(card.label)
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(.primary)
-                                        Spacer()
-                                        Text("通道 \(card.channel)")
-                                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Text(card.operatorName)
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(card.isActive ? Color.accentColor : .secondary)
-                                    HStack {
-                                        Text(card.isActive ? "使用中 · 主卡" : (card.isValid ? "点击启用" : "待机 / 尝试切换"))
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                            .foregroundStyle(card.isActive ? .green : .secondary)
-                                        Spacer()
-                                        Circle()
-                                            .fill(card.isActive ? Color.green : (card.isValid ? Color.blue : Color.gray.opacity(0.3)))
-                                            .frame(width: 8, height: 8)
-                                    }
-                                }
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .fill(card.isActive ? Color.green.opacity(0.12) : Color.primary.opacity(0.05))
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .strokeBorder(card.isActive ? Color.green.opacity(0.6) : Color.primary.opacity(0.08), lineWidth: card.isActive ? 1.4 : 0.6)
-                                )
+                // 4-Way SIM Slot Matrix (F50 Pro / mu300 only)
+                if store.snapshot.capabilities.supportsF50ProKeys || store.snapshot.capabilities.supportsMu300Dash {
+                    if store.snapshot.shouldSuggestExternalSim1 {
+                        HStack(spacing: 10) {
+                            Image(systemName: "simcard.2.fill")
+                                .foregroundStyle(.orange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("检测到当前为内置 SIM（卡 \(store.snapshot.activeCard)）")
+                                    .font(.caption.weight(.bold))
+                                Text("插了实体流量卡请点右侧一键切「外置 SIM 1（卡 4）」")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(.plain)
+                            Spacer()
+                            Button("切卡 4") {
+                                Task { await store.switchToExternalSim1() }
+                            }
+                            .nativeGlassButton(prominent: true)
                             .disabled(store.isRunningAction)
                         }
+                        .padding(12)
+                        .liquidGlassRounded(18, tint: Color.orange.opacity(0.14))
                     }
-                }
-                .padding(14)
-                .liquidGlassRounded(22)
 
-                // Route Priority Control Center 2x2
-                VStack(alignment: .leading, spacing: 10) {
-                    sectionHeader("上网出口优先级（无极热切）", trailing: store.snapshot.routeMode.title)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                        ForEach(RouteMode.allCases) { mode in
-                            SheetToggleTile(
-                                icon: mode.sfSymbol,
-                                tint: mode == .wifiOnly || mode == .wifiFirst ? .cyan : .blue,
-                                title: mode.title,
-                                subtitle: mode.subtitle,
-                                isOn: store.snapshot.routeMode == mode
-                            ) {
-                                Task { await store.setRouteMode(mode) }
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("4 路 SIM 卡槽矩阵")
+                                    .font(.subheadline.weight(.bold))
+                                Text("双基带 A/B 通道互斥 · 当前卡 \(store.snapshot.activeCard)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if store.snapshot.capabilities.supportsRepeater {
+                                Button {
+                                    Task { await store.probeSims() }
+                                } label: {
+                                    Label("检测有效卡", systemImage: "magnifyingglass")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .nativeGlassButton()
+                            }
+                        }
+
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                            ForEach(store.snapshot.simCards) { card in
+                                Button {
+                                    guard !card.isActive else { return }
+                                    Task { await store.switchSimCard(card) }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        HStack {
+                                            Text(card.label)
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(.primary)
+                                            Spacer()
+                                            Text(card.cardId == 4 && !card.isActive ? "实体首选" : "通道 \(card.channel)")
+                                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                                .foregroundStyle(card.cardId == 4 && !card.isActive ? Color.accentColor : .secondary)
+                                        }
+                                        Text(card.operatorName)
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(card.isActive ? Color.accentColor : .secondary)
+                                        HStack {
+                                            Text(card.isActive ? "使用中 · 主卡" : (card.isValid ? "点击启用" : "待机 / 尝试切换"))
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .foregroundStyle(card.isActive ? .green : .secondary)
+                                            Spacer()
+                                            Circle()
+                                                .fill(card.isActive ? Color.green : (card.isValid ? Color.blue : Color.gray.opacity(0.3)))
+                                                .frame(width: 8, height: 8)
+                                        }
+                                    }
+                                    .padding(10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .fill(card.isActive ? Color.green.opacity(0.12) : Color.primary.opacity(0.05))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .strokeBorder(card.isActive ? Color.green.opacity(0.6) : Color.primary.opacity(0.08), lineWidth: card.isActive ? 1.4 : 0.6)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(store.isRunningAction)
                             }
                         }
                     }
+                    .padding(14)
+                    .liquidGlassRounded(22)
                 }
-                .padding(14)
-                .liquidGlassRounded(22)
 
-                // Wi-Fi Repeater Quick Card
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Wi-Fi 中继（25 秒防失联）")
-                                .font(.subheadline.weight(.bold))
-                            Text(store.snapshot.repeaterConnected ? "已连接：\(store.snapshot.repeaterSSID) (\(store.snapshot.repeaterIP))" : "未连接上级 Wi-Fi")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                // Route Priority Control Center 2x2 & Wi-Fi Repeater & Hotspot (Repeater capable only)
+                if store.snapshot.capabilities.supportsRepeater {
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionHeader("上网出口优先级（无极热切）", trailing: store.snapshot.routeMode.title)
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                            ForEach(RouteMode.allCases) { mode in
+                                SheetToggleTile(
+                                    icon: mode.sfSymbol,
+                                    tint: mode == .wifiOnly || mode == .wifiFirst ? .cyan : .blue,
+                                    title: mode.title,
+                                    subtitle: mode.subtitle,
+                                    isOn: store.snapshot.routeMode == mode
+                                ) {
+                                    Task { await store.setRouteMode(mode) }
+                                }
+                            }
                         }
-                        Spacer()
-                        Button("扫描连接") {
-                            store.showRepeaterSheet = true
-                        }
-                        .nativeGlassButton(prominent: true)
                     }
-                    if store.snapshot.repeaterConnected {
-                        Button(role: .destructive) {
-                            Task { await store.disconnectRepeater() }
+                    .padding(14)
+                    .liquidGlassRounded(22)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Wi-Fi 中继（25 秒防失联）")
+                                    .font(.subheadline.weight(.bold))
+                                Text(store.snapshot.repeaterConnected ? "已连接：\(store.snapshot.repeaterSSID) (\(store.snapshot.repeaterIP))" : "未连接上级 Wi-Fi")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("扫描连接") {
+                                store.showRepeaterSheet = true
+                            }
+                            .nativeGlassButton(prominent: true)
+                        }
+                        if store.snapshot.repeaterConnected {
+                            Button(role: .destructive) {
+                                Task { await store.disconnectRepeater() }
+                            } label: {
+                                Label("断开中继，恢复 5GHz 纯热点", systemImage: "wifi.slash")
+                                    .font(.caption.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .nativeGlassButton()
+                        }
+                    }
+                    .padding(14)
+                    .liquidGlassRounded(22)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionHeader("本机 Wi-Fi 热点配置", trailing: "\(store.snapshot.apBand) · CH \(store.snapshot.apChannel)")
+                        GlassWell(cornerRadius: 12) {
+                            TextField("热点名称（如 F50Pro-OpenWrt）", text: $apSSID)
+                                .padding(11)
+                                .font(.subheadline)
+                        }
+                        GlassWell(cornerRadius: 12) {
+                            HStack(spacing: 8) {
+                                if revealApPassword {
+                                    TextField("新 Wi-Fi 密码（至少 8 位）", text: $apPassword)
+                                        .textInputAutocapitalization(.never)
+                                        .autocorrectionDisabled()
+                                        .font(.subheadline.monospaced())
+                                } else {
+                                    SecureField("新 Wi-Fi 密码（至少 8 位）", text: $apPassword)
+                                        .font(.subheadline)
+                                }
+                                Button {
+                                    revealApPassword.toggle()
+                                } label: {
+                                    Image(systemName: revealApPassword ? "eye.slash" : "eye")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(11)
+                        }
+                        Button {
+                            Task { await store.updateHotspot(ssid: apSSID, password: apPassword) }
                         } label: {
-                            Label("断开中继，恢复 5GHz 纯热点", systemImage: "wifi.slash")
-                                .font(.caption.weight(.semibold))
+                            Text("保存热点名称与密码")
+                                .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                         }
-                        .nativeGlassButton()
+                        .nativeGlassButton(prominent: true)
+                        .disabled(apSSID.trimmingCharacters(in: .whitespaces).isEmpty || apPassword.count < 8)
                     }
-                }
-                .padding(14)
-                .liquidGlassRounded(22)
-
-                // Hotspot SSID & Password Editor
-                VStack(alignment: .leading, spacing: 10) {
-                    sectionHeader("本机 Wi-Fi 热点配置", trailing: "\(store.snapshot.apBand) · CH \(store.snapshot.apChannel)")
-                    GlassWell(cornerRadius: 12) {
-                        TextField("热点名称（如 F50Pro-OpenWrt）", text: $apSSID)
-                            .padding(11)
-                            .font(.subheadline)
+                    .padding(14)
+                    .liquidGlassRounded(22)
+                    .onAppear {
+                        if apSSID.isEmpty { apSSID = store.snapshot.apSSID }
                     }
-                    GlassWell(cornerRadius: 12) {
-                        SecureField("新 Wi-Fi 密码（至少 8 位）", text: $apPassword)
-                            .padding(11)
-                            .font(.subheadline)
-                    }
-                    Button {
-                        Task { await store.updateHotspot(ssid: apSSID, password: apPassword) }
-                    } label: {
-                        Text("保存热点名称与密码")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .nativeGlassButton(prominent: true)
-                    .disabled(apSSID.trimmingCharacters(in: .whitespaces).isEmpty || apPassword.count < 8)
-                }
-                .padding(14)
-                .liquidGlassRounded(22)
-                .onAppear {
-                    if apSSID.isEmpty { apSSID = store.snapshot.apSSID }
                 }
 
                 Spacer().frame(height: 86)
@@ -868,8 +962,10 @@ struct ProSystemTab: View {
                         FeatureActionTile(icon: "arrow.counterclockwise", tint: .orange, title: "重启路由器", subtitle: "约 25 秒恢复") {
                             confirmReboot = true
                         }
-                        FeatureActionTile(icon: "antenna.radiowaves.left.and.right", tint: .cyan, title: "软重启 5G 基带", subtitle: "重搜信号不重启") {
-                            Task { await store.resetModem() }
+                        if store.snapshot.capabilities.supportsMu300Dash {
+                            FeatureActionTile(icon: "antenna.radiowaves.left.and.right", tint: .cyan, title: "软重启 5G 基带", subtitle: "重搜信号不重启") {
+                                Task { await store.resetModem() }
+                            }
                         }
                         FeatureActionTile(icon: "book.closed.fill", tint: .indigo, title: "随身说明书", subtitle: "外观·灯色·官方对照") {
                             store.showManualSheet = true
@@ -880,16 +976,18 @@ struct ProSystemTab: View {
                     }
                 }
 
-                // Hardware Key Cheat Card
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionHeader("右侧红色功能键盲操映射", trailing: "硬件直控")
-                    keyRow("1× 短按", "在有效 SIM 卡间循环切换")
-                    keyRow("2× 连按", "一键开关 OpenClash（紫/绿灯联动）")
-                    keyRow("3× 连按", "切换 纯 5G 流量 / Wi-Fi 中继")
-                    keyRow("5s 长按", "OpenWrt ↔ Android 双系统热切换")
+                // Hardware Key Cheat Card (F50 Pro only)
+                if store.snapshot.capabilities.supportsF50ProKeys {
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader("右侧红色功能键盲操映射", trailing: "硬件直控")
+                        keyRow("1× 短按", "在有效 SIM 卡间循环切换")
+                        keyRow("2× 连按", "一键开关 OpenClash（紫/绿灯联动）")
+                        keyRow("3× 连按", "切换 纯 5G 流量 / Wi-Fi 中继")
+                        keyRow("5s 长按", "OpenWrt ↔ Android 双系统热切换")
+                    }
+                    .padding(14)
+                    .liquidGlassRounded(22)
                 }
-                .padding(14)
-                .liquidGlassRounded(22)
 
                 Spacer().frame(height: 86)
             }

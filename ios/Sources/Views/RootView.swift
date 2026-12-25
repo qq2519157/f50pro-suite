@@ -7,6 +7,16 @@ struct RootView: View {
     @State private var showDualBootConfirm = false
     @Namespace private var glassMorphNS
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var contentMaxWidth: CGFloat {
+        horizontalSizeClass == .regular ? 760 : .infinity
+    }
+
+    private var dockMaxWidth: CGFloat {
+        horizontalSizeClass == .regular ? 540 : .infinity
+    }
 
     var body: some View {
         ZStack {
@@ -20,9 +30,10 @@ struct RootView: View {
             // 2. Main Interactive Content Stage
             VStack(spacing: 0) {
                 topFloatingHUD
+                    .frame(maxWidth: contentMaxWidth)
                     .padding(.horizontal, 16)
-                    .padding(.top, 6)
-                    .padding(.bottom, 10)
+                    .padding(.top, verticalSizeClass == .compact ? 2 : 6)
+                    .padding(.bottom, verticalSizeClass == .compact ? 6 : 10)
 
                 if store.isAdvancedMode {
                     ProWorkspaceView(store: store)
@@ -43,11 +54,12 @@ struct RootView: View {
             VStack {
                 Spacer()
                 bottomMorphingDock
+                    .frame(maxWidth: dockMaxWidth)
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, verticalSizeClass == .compact ? 4 : 10)
             }
 
-            // 4. Floating Glass Toast Notification
+            // 4. Floating Glass Toast Notification (safe-area & landscape aware)
             if let toast = store.toastMessage {
                 VStack {
                     HStack(spacing: 8) {
@@ -60,7 +72,7 @@ struct RootView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .liquidGlassCapsule(tint: store.toastIsError ? Color.red.opacity(0.18) : nil)
-                    .padding(.top, 62)
+                    .padding(.top, verticalSizeClass == .compact ? 46 : 56)
                     .padding(.horizontal, 20)
                     Spacer()
                 }
@@ -129,7 +141,7 @@ struct RootView: View {
                         Text(store.connectedBadgeText)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
-                            .fixedSize()
+                            .minimumScaleFactor(0.82)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.secondary)
@@ -139,6 +151,7 @@ struct RootView: View {
                     .liquidGlassCapsule(interactive: true)
                 }
                 .buttonStyle(.plain)
+                .layoutPriority(1)
 
                 Spacer(minLength: 2)
 
@@ -155,10 +168,10 @@ struct RootView: View {
                             Text("双系统")
                                 .font(.caption.weight(.bold))
                                 .lineLimit(1)
-                                .fixedSize()
+                                .minimumScaleFactor(0.85)
                         }
                         .foregroundStyle(Color.primary)
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, 10)
                         .frame(height: 38)
                         .liquidGlassCapsule(interactive: true)
                     }
@@ -175,10 +188,10 @@ struct RootView: View {
                         Text(store.isAdvancedMode ? "返回极简" : "高级功能")
                             .font(.caption.weight(.bold))
                             .lineLimit(1)
-                            .fixedSize()
+                            .minimumScaleFactor(0.85)
                     }
                     .foregroundStyle(store.isAdvancedMode ? Color.white : Color.primary)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 11)
                     .frame(height: 38)
                     .liquidGlassCapsule(
                         interactive: true,
@@ -212,7 +225,8 @@ struct RootView: View {
                         Label("随身说明书", systemImage: "book.closed.fill")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
-                            .fixedSize()
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, 10)
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
                             .liquidGlassCapsule(interactive: true)
@@ -223,11 +237,12 @@ struct RootView: View {
                         store.hapticSelectionTrigger += 1
                         store.showSmartImportSheet = true
                     } label: {
-                        Label("导入代理网络配置", systemImage: "square.and.arrow.down.on.square.fill")
+                        Label("导入代理配置", systemImage: "square.and.arrow.down.on.square.fill")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                            .fixedSize()
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, 10)
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
                             .liquidGlassCapsule(interactive: true, tint: .accentColor)

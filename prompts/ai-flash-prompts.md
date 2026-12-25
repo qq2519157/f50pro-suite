@@ -24,7 +24,13 @@
    - 先询问我原厂 WebUI 密码与期望的 OpenWrt Wi-Fi 密码 → preflight 预检 → 只读全量 BROM 备份并确认 checks_passed=true → inspect + build → 执行干跑（不加 --execute）；
    - 干跑完成后必须停下来，向我展示备份路径、槽位布局、写入分区清单与 plan_sha256，收到我明确回复「确认刷入」后，才允许传 --expected-plan-sha256 与 --execute 正式写入并读回校验；
    - 若遇到已知环境小坑（如 Mac 需 --spd-mode sudo、提醒我先退出微信、首次进 OpenWrt 串口切 NCM 模式、或源码小缺陷如 build_images.py 缺少 import json），请做最小化安全处理并告知我。
-5. 完成后跑完 provision-openwrt、provision-android（方案 3）和 kit.py verify，确认 overall_status=PASS，并向我汇报：原厂备份保存路径（提醒异地留底）、OpenWrt 后台地址与凭证文件路径、插实体 SIM 卡切卡槽提示、以及机身红键 5 秒双系统切换说明（不要把原始密码写入任何 Git 文件）。
+5. 完成后跑完 provision-openwrt、provision-android（方案 3）和 kit.py verify，确认 overall_status=PASS；随后询问我是否一并执行「国内 5G 防坑自愈」（若同意，先备份原配置再完成以下 5 项，支持随时回滚）：
+   - 插卡版（board_id=6）检测当前默认卡：若仍停留在内置未激活卡且已插实体卡，提示或协助切至「外置 SIM 1（卡 4）」；
+   - 关闭 LAN 侧 IPv6 广播（dhcp.lan 的 ra / dhcpv6 / ndp 设为 disabled）并开启 dnsmasq（及分流组件如已装）双端 AAAA 过滤，避免手机 5G 下访问外网转圈；
+   - 如本机已安装规则分流组件，自动写入永久覆写钩子补齐国内上游 DNS（223.5.5.5、119.29.29.29）并剔除指向 0.0.0.0 / 127.0.0.1 / localhost 的无效占位线路；
+   - 切换配置或重启分流内核前自动清理 /tmp/openclash.change 残留状态标记，并开启大陆 IP 直连绕过与定时更新降低机身发热；
+   - 如需免装 App 手机管理，可顺手运行 web/scripts/deploy-to-f50.sh 把 3D 网页控制台部署到 /www/f50/（保留原版 LuCI）。
+6. 最终向我汇报：原厂备份保存路径（提醒异地留底）、OpenWrt 后台与 3D 控制台地址、凭证文件路径、外置 SIM 1 切卡状态、5G 避坑优化与回滚命令、以及机身红键 5 秒双系统切换说明（不要把原始密码写入任何 Git 文件）。
 ```
 
 ---
@@ -200,8 +206,24 @@
 确认退出码为 0 且 "overall_status": "PASS" 后，给我输出一份简洁交付卡片，必须包含：
 1. 原厂备份完整路径（再次提醒异地备份）；
 2. OpenWrt 后台地址（http://192.168.77.1）、Wi-Fi 名称、以及密码文件 openwrt-credentials.json 的存放路径；
-3. 上网切卡提醒：如果插了实体 SIM 卡但后台显示无服务，进 http://192.168.77.1 首页「SIM 卡槽矩阵」把默认上网卡切到「外置 SIM 1（卡 4）」即可；
+3. 上网切卡提醒：如果插了实体 SIM 卡但后台显示无服务，进 http://192.168.77.1（或 /f50/ 3D 控制台）首页把默认上网卡切到「外置 SIM 1（卡 4）」即可；
 4. 日常按键与避坑提醒：长按机身红键 5 秒可切换系统；顶部 Reset 小孔千万别拿卡针乱戳（顶 2 秒会清空配置），真卡死拔线等 5 秒重插即可；无内置电池，外出需配 5V/2A 以上充电宝与靠谱数据线。
+
+---
+
+【阶段 8（可选推荐）：国内 5G 高频暗坑自动修复 + 机内 3D 网页控制台】
+验收 PASS 后，主动询问我是否顺手把以下 5 个国内 5G 高频实操坑一次性修掉（全部带原始配置备份，支持随时回滚）：
+1. 外置 SIM 1 优先检查：若为插卡版（board_id=6）且当前仍停在内置 SIM 0/1，提醒一键切换到「外置 SIM 1（卡 4）」；
+2. 封堵 5G LAN IPv6 转圈并开双端 AAAA 过滤：关闭 dhcp.lan 的 ra / dhcpv6 / ndp 广播，并开启 dnsmasq（以及分流组件如已安装）的 filter_aaaa；
+3. 国内 DNS 防死锁补齐：若已装规则分流组件，自动写入永久覆写钩子补齐 default-nameserver 与 proxy-server-nameserver（223.5.5.5、119.29.29.29）；
+4. 假节点自动剔除：同一覆写钩子自动过滤指向 0.0.0.0 / 127.0.0.1 / localhost / ::1 的无效占位线路，并把自动测速间隔收紧到 300 秒；
+5. 切配置防 0 节点空跑：切换配置或重启分流内核前强制执行 rm -f /tmp/openclash.change 清理残留标记，同时开启大陆 IP 绕过降发热。
+- 执行方式（如本机有 F50Pro-Suite 仓库，先只读体检再应用）：
+  * 只读体检：./scripts/run-optimize-from-pc.sh 192.168.77.1 --check
+  * 一键修复：./scripts/run-optimize-from-pc.sh 192.168.77.1
+  * 随时回滚：./scripts/run-optimize-from-pc.sh 192.168.77.1 --rollback
+  * 部署免侧载 3D 网页控制台（可选）：./web/scripts/deploy-to-f50.sh 192.168.77.1 --optimize
+  （提示：若未安装分流组件，仅执行 dhcp 侧 LAN IPv6 关闭与 dnsmasq filter_aaaa 即可，不要强行写入不存在的配置文件。）
 
 ================================================
 四、实机高频报错精准排障库（遇到以下报错请严格照此处理，不要瞎改代码）

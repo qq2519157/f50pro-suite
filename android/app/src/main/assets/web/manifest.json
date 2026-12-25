@@ -4,7 +4,7 @@
   "description": "中兴 F50 Pro OpenWrt 双系统便携随身软路由网页控制台",
   "start_url": "./index.html",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#f4f6fa",
   "theme_color": "#eaf2ff",
   "icons": [

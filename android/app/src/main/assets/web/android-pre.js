@@ -9,8 +9,8 @@
 
   window.__F50_ANDROID__ = true;
 
-  // 1. Apply Android edge-to-edge safe area insets immediately
-  window.__f50ApplyInsets = function (topPx, bottomPx) {
+  // 1. Apply Android edge-to-edge safe area insets immediately (supports landscape cutouts & foldables)
+  window.__f50ApplyInsets = function (topPx, bottomPx, leftPx, rightPx) {
     const root = document.documentElement;
     if (typeof topPx === "number" && isFinite(topPx)) {
       root.style.setProperty("--safe-top", Math.max(0, Math.round(topPx)) + "px");
@@ -18,11 +18,22 @@
     if (typeof bottomPx === "number" && isFinite(bottomPx)) {
       root.style.setProperty("--safe-bottom", Math.max(0, Math.round(bottomPx)) + "px");
     }
+    if (typeof leftPx === "number" && isFinite(leftPx)) {
+      root.style.setProperty("--safe-left", Math.max(0, Math.round(leftPx)) + "px");
+    }
+    if (typeof rightPx === "number" && isFinite(rightPx)) {
+      root.style.setProperty("--safe-right", Math.max(0, Math.round(rightPx)) + "px");
+    }
   };
   try {
     if (window.F50Native && typeof window.F50Native.getSafeInsetsJson === "function") {
       const ins = JSON.parse(window.F50Native.getSafeInsetsJson() || "{}");
-      window.__f50ApplyInsets(Number(ins.top) || 0, Number(ins.bottom) || 0);
+      window.__f50ApplyInsets(
+        Number(ins.top) || 0,
+        Number(ins.bottom) || 0,
+        Number(ins.left) || 0,
+        Number(ins.right) || 0
+      );
     }
   } catch (_) {}
 

@@ -191,7 +191,7 @@ class LocalF50ProxyServer(private val appContext: Context) {
         val hostPort = if (s2 >= 0) afterScheme.substring(0, s2) else afterScheme
         val targetPath = if (s2 >= 0) afterScheme.substring(s2) else "/"
 
-        val hostOnly = hostPort.substringBefore(':').lowercase(Locale.US)
+        val hostOnly = extractHostFromHostPort(hostPort).lowercase(Locale.US)
         if (isLoopbackHost(hostOnly)) {
             writeResponse(output, 403, "text/plain; charset=utf-8", "Loopback blocked".toByteArray())
             return
@@ -211,7 +211,7 @@ class LocalF50ProxyServer(private val appContext: Context) {
             reqHeaders["content-type"]?.let { conn.setRequestProperty("Content-Type", it) }
             reqHeaders["authorization"]?.let { conn.setRequestProperty("Authorization", it) }
             reqHeaders["accept"]?.let { conn.setRequestProperty("Accept", it) }
-            conn.setRequestProperty("User-Agent", reqHeaders["user-agent"] ?: "F50Pro-Android/1.7.0")
+            conn.setRequestProperty("User-Agent", reqHeaders["user-agent"] ?: "F50Pro-Android/1.8.0")
 
             if (targetPath.startsWith("/cgi-bin/luci")) {
                 val cookies = cookieJar[hostOnly]
@@ -228,6 +228,9 @@ class LocalF50ProxyServer(private val appContext: Context) {
             }
 
             val rawCode = conn.responseCode
+            if (rawCode == 403 && targetPath.startsWith("/cgi-bin/luci")) {
+                cookieJar.remove(hostOnly)
+            }
             captureSetCookies(hostOnly, conn)
 
             val respStream: InputStream? = if (rawCode in 200..399) conn.inputStream else conn.errorStream
@@ -327,14 +330,26 @@ class LocalF50ProxyServer(private val appContext: Context) {
         }
     }
 
+    private fun extractHostFromHostPort(hostPort: String): String {
+        val trimmed = hostPort.trim()
+        if (trimmed.startsWith("[")) {
+            val end = trimmed.indexOf(']')
+            if (end > 1) return trimmed.substring(1, end)
+        }
+        return trimmed.substringBefore(':')
+    }
+
     private fun isLoopbackHost(host: String): Boolean {
-        return host.isBlank() ||
-            host == "localhost" ||
-            host == "127.0.0.1" ||
-            host.startsWith("127.") ||
-            host == "0.0.0.0" ||
-            host == "::1" ||
-            host == "[::1]"
+        val h = host.trim().lowercase(Locale.US).removePrefix("[").removeSuffix("]")
+        return h.isBlank() ||
+            h == "localhost" ||
+            h == "127.0.0.1" ||
+            h.startsWith("127.") ||
+            h == "0.0.0.0" ||
+            h == "::" ||
+            h == "::1" ||
+            h == "0:0:0:0:0:0:0:1" ||
+            h.startsWith("::ffff:127.")
     }
 
     private fun readLineCrlf(input: InputStream): String? {

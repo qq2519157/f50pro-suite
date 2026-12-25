@@ -11,8 +11,11 @@ import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -47,6 +50,14 @@ class MainActivity : ComponentActivity() {
 
     @Volatile
     private var safeBottomDp = 0
+
+    @Volatile
+    private var safeLeftDp = 0
+
+    @Volatile
+    private var safeRightDp = 0
+
+    private var mainFrameRetryCount = 0
 
     private val qrCameraLauncher = registerForActivityResult(ScanContract()) { result ->
         val raw = result.contents
@@ -93,6 +104,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
 
         val nightUi = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val initialBg = if (nightUi) Color.parseColor("#0A101D") else Color.parseColor("#EAF2FF")
@@ -134,7 +154,7 @@ class MainActivity : ComponentActivity() {
             }
 
             addJavascriptInterface(
-                F50NativeBridge(this@MainActivity) { Pair(safeTopDp, safeBottomDp) },
+                F50NativeBridge(this@MainActivity) { intArrayOf(safeTopDp, safeBottomDp, safeLeftDp, safeRightDp) },
                 "F50Native"
             )
 
@@ -154,8 +174,48 @@ class MainActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     pageReady = true
+                    mainFrameRetryCount = 0
                     pushSafeInsetsToWeb()
                     flushPendingIncomingText()
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame != true) return
+                    if (mainFrameRetryCount < 1) {
+                        mainFrameRetryCount++
+                        runCatching { proxyServer.start() }
+                        view?.postDelayed({ view.loadUrl("${proxyServer.baseUrl}/") }, 350)
+                        return
+                    }
+                    val reason = (error?.description?.toString()?.take(160) ?: "本地控制台服务暂未响应")
+                        .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    val fallbackHtml = """
+                        <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/>
+                        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+                        <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
+                        font-family:-apple-system,sans-serif;background:#0a101d;color:#f1f5f9;text-align:center;}
+                        .box{max-width:340px;padding:24px;border-radius:20px;background:#121b2e;border:1px solid rgba(255,255,255,.1);}
+                        h3{margin:0 0 8px;font-size:17px;}p{margin:0 0 16px;font-size:13px;color:#94a3b8;line-height:1.5;}
+                        button{border:none;border-radius:12px;padding:11px 22px;background:#3b82f6;color:#fff;font-size:14px;font-weight:700;}</style>
+                        </head><body><div class="box"><h3>控制台加载中断</h3><p>${reason}</p>
+                        <button onclick="location.replace('${proxyServer.baseUrl}/')">重新加载 3D 控制台</button></div></body></html>
+                    """.trimIndent()
+                    view?.loadDataWithBaseURL(proxyServer.baseUrl, fallbackHtml, "text/html", "utf-8", null)
+                }
+
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    pageReady = false
+                    runCatching {
+                        rootContainer.removeView(webView)
+                        webView.destroy()
+                    }
+                    recreate()
+                    return true
                 }
             }
 
@@ -194,6 +254,8 @@ class MainActivity : ComponentActivity() {
 
             safeTopDp = (sysBars.top / density).toInt()
             safeBottomDp = if (imeVisible) 0 else (sysBars.bottom / density).toInt()
+            safeLeftDp = (sysBars.left / density).toInt()
+            safeRightDp = (sysBars.right / density).toInt()
             v.setPadding(0, 0, 0, if (imeVisible) ime.bottom else 0)
             pushSafeInsetsToWeb()
             insets
@@ -215,6 +277,26 @@ class MainActivity : ComponentActivity() {
 
         pendingIncomingText = extractSharedText(intent)
         webView.loadUrl("${proxyServer.baseUrl}/")
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val nightUi = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        updateSystemBarTheme(nightUi)
+        ViewCompat.requestApplyInsets(rootContainer)
+        if (pageReady) {
+            webView.evaluateJavascript("if (typeof app !== 'undefined' && app.theme === 'auto' && typeof applyTheme === 'function') applyTheme();", null)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) webView.onResume()
+    }
+
+    override fun onPause() {
+        if (::webView.isInitialized) webView.onPause()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -276,7 +358,7 @@ class MainActivity : ComponentActivity() {
     private fun pushSafeInsetsToWeb() {
         if (!pageReady) return
         webView.evaluateJavascript(
-            "window.__f50ApplyInsets && window.__f50ApplyInsets($safeTopDp, $safeBottomDp);",
+            "window.__f50ApplyInsets && window.__f50ApplyInsets($safeTopDp, $safeBottomDp, $safeLeftDp, $safeRightDp);",
             null
         )
     }

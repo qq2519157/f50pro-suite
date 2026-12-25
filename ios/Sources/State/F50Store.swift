@@ -103,8 +103,10 @@ final class F50Store {
     var incomingImportText: String = ""
     var isImportingConfig: Bool = false
 
-    // MARK: - Staged Offline Import Queue, Quota, Addons & Diagnostics
+    // MARK: - Staged Offline Import Queue, Quota, Addons, Optimization Backup & Diagnostics
     var stagedConfig: StagedConfig?
+    var networkOptimizationBackup: NetworkOptimizationBackup?
+    var isApplyingNetworkOptimization: Bool = false
     var monthlyQuotaGB: Double
     var addons: [AddonItem] = []
     var firmwareInfo: FirmwareInfo = FirmwareInfo()
@@ -139,6 +141,10 @@ final class F50Store {
         if let data = UserDefaults.standard.data(forKey: "f50pro.stagedConfig"),
            let decoded = try? JSONDecoder().decode(StagedConfig.self, from: data) {
             self.stagedConfig = decoded
+        }
+        if let bkData = UserDefaults.standard.data(forKey: "f50pro.netOptBackup"),
+           let bk = try? JSONDecoder().decode(NetworkOptimizationBackup.self, from: bkData) {
+            self.networkOptimizationBackup = bk
         }
         if savedPass.isEmpty {
             self.snapshot = .demoPreview
@@ -495,6 +501,7 @@ final class F50Store {
 
         do {
             let nextEnable = !snapshot.openClashRunning
+            if nextEnable { _ = await api.clearOpenClashChangeMarker() }
             if snapshot.capabilities.supportsF50ProKeys {
                 let action = nextEnable ? "openclash_on" : "openclash_off"
                 try await api.runKeyAction(action)
@@ -802,10 +809,16 @@ final class F50Store {
         // 2. JSON format (compatible with openwrt-credentials.json directly!)
         if trimmed.hasPrefix("{"),
            let data = trimmed.data(using: .utf8),
-           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let pw = obj["password"] as? String, !pw.isEmpty {
-            let h = (obj["host"] as? String)?.isEmpty == false ? (obj["host"] as! String) : "192.168.77.1"
-            return (h, pw)
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let pw = (obj["password"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                ?? (obj["root_password"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            if let pw, !pw.isEmpty {
+                let h = (obj["host"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    ?? (obj["ip"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    ?? (obj["router_host"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    ?? "192.168.77.1"
+                return (h, pw)
+            }
         }
 
         return nil
@@ -878,32 +891,36 @@ final class F50Store {
             : configName.trimmingCharacters(in: .whitespacesAndNewlines)
 
         switch kind {
-        case .clashYAML(let yaml, let count):
+        case .clashYAML(let rawYAML, let count):
+            let hardened = ProxyConfigImporter.hardenClashYAML(rawYAML)
+            let fakeNote = hardened.removedFakeNodes.isEmpty ? "（已补齐国内 DNS）" : "（已剔除 \(hardened.removedFakeNodes.count) 个假节点并补齐国内 DNS）"
             if connectionState != .connected {
                 hapticSuccessTrigger += 1
-                let msg = "演示：已导入 Clash YAML（约 \(max(1, count)) 个节点）并激活"
+                let msg = "演示：已导入 Clash YAML（约 \(max(1, count)) 个节点）\(fakeNote)并激活"
                 showToast(msg)
                 return msg
             }
-            let savedFile = try await api.uploadAndActivateOpenClashConfig(name: cleanName, yaml: yaml)
+            let savedFile = try await api.uploadAndActivateOpenClashConfig(name: cleanName, yaml: hardened.yaml)
             await refreshAfterConfigImport()
-            let msg = "已上传 \(savedFile) 并重启 OpenClash 生效"
+            let msg = "已上传 \(savedFile)\(fakeNote)并重启 OpenClash 生效"
             hapticSuccessTrigger += 1
             showToast(msg)
             return msg
 
         case .parsedNodes(let nodes, let source):
-            let yaml = ProxyConfigImporter.buildMihomoYAML(from: nodes, title: source)
+            let (cleanNodes, removedFake) = ProxyConfigImporter.filterBogusNodes(nodes)
+            let yaml = ProxyConfigImporter.buildMihomoYAML(from: cleanNodes, title: source)
+            let fakeNote = removedFake > 0 ? "（已剔除 \(removedFake) 个假节点）" : ""
             if connectionState != .connected {
-                applyDemoNodes(nodes)
+                applyDemoNodes(cleanNodes)
                 hapticSuccessTrigger += 1
-                let msg = "演示：已将 \(nodes.count) 个\(source)转为 Mihomo 配置并启用"
+                let msg = "演示：已将 \(cleanNodes.count) 个\(source)\(fakeNote)转为 Mihomo 配置并启用"
                 showToast(msg)
                 return msg
             }
             let savedFile = try await api.uploadAndActivateOpenClashConfig(name: cleanName, yaml: yaml)
             await refreshAfterConfigImport()
-            let msg = "已本地转换 \(nodes.count) 个节点 → \(savedFile) 并启用"
+            let msg = "已本地转换 \(cleanNodes.count) 个节点\(fakeNote) → \(savedFile) 并启用"
             hapticSuccessTrigger += 1
             showToast(msg)
             return msg
@@ -1173,6 +1190,75 @@ final class F50Store {
         }
     }
 
+    func switchToExternalSim1() async {
+        let card4 = snapshot.simCards.first(where: { $0.cardId == 4 })
+            ?? SimCardInfo(cardId: 4, channel: "B", label: "外置 SIM 1", isExternal: true, isValid: true, isActive: false, operatorName: "实体卡")
+        await switchSimCard(card4)
+    }
+
+    func applyNetworkOptimizations() async {
+        guard !isApplyingNetworkOptimization else { return }
+        hapticImpactTrigger += 1
+        isApplyingNetworkOptimization = true
+        defer { isApplyingNetworkOptimization = false }
+
+        if connectionState == .demoMode {
+            withAnimation(.snappy(duration: 0.24)) {
+                snapshot.networkAudit = .f50ProOptimized
+            }
+            hapticSuccessTrigger += 1
+            showToast("演示：全部 5G 防坑优化已一键应用")
+            return
+        }
+        guard connectionState == .connected else {
+            showToast("请先连接路由器后再执行一键优化", isError: true)
+            showConnectSheet = true
+            return
+        }
+
+        do {
+            let report = try await api.applyNetworkOptimizations(
+                existingBackup: networkOptimizationBackup,
+                openClashRunning: snapshot.openClashRunning
+            )
+            if let bk = report.backup, networkOptimizationBackup == nil {
+                networkOptimizationBackup = bk
+                if let data = try? JSONEncoder().encode(bk) {
+                    UserDefaults.standard.set(data, forKey: "f50pro.netOptBackup")
+                }
+            }
+            try? await Task.sleep(for: .seconds(1))
+            await refreshSnapshotSilently()
+            hapticSuccessTrigger += 1
+            showToast(report.hookWritten ? "全部 5G 暗坑已修复并生效（含永久覆写钩子）" : "5G 防坑配置已生效（可随时一键回滚）")
+        } catch {
+            showToast("5G 自愈执行失败：\(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func rollbackNetworkOptimizations() async {
+        guard let backup = networkOptimizationBackup, !isApplyingNetworkOptimization else { return }
+        hapticImpactTrigger += 1
+        isApplyingNetworkOptimization = true
+        defer { isApplyingNetworkOptimization = false }
+
+        guard connectionState == .connected else {
+            showToast("请先连接路由器再执行回滚", isError: true)
+            return
+        }
+        do {
+            try await api.rollbackNetworkOptimizations(backup, openClashRunning: snapshot.openClashRunning)
+            networkOptimizationBackup = nil
+            UserDefaults.standard.removeObject(forKey: "f50pro.netOptBackup")
+            try? await Task.sleep(for: .seconds(1))
+            await refreshSnapshotSilently()
+            hapticSuccessTrigger += 1
+            showToast("已回滚至优化前的网络配置")
+        } catch {
+            showToast("回滚失败：\(error.localizedDescription)", isError: true)
+        }
+    }
+
     func rebootRouter() async {
         hapticImpactTrigger += 1
         if connectionState == .demoMode {
@@ -1184,9 +1270,13 @@ final class F50Store {
             return
         }
         do {
-            try await api.runKeyAction("reboot")
+            if snapshot.capabilities.supportsF50ProKeys {
+                try await api.runKeyAction("reboot")
+            } else {
+                try await api.rebootViaSystem()
+            }
             hapticSuccessTrigger += 1
-            await transitionToReconnecting(reason: "F50 Pro 正在重启（约 25 秒），就绪后自动重连")
+            await transitionToReconnecting(reason: "路由器正在重启（约 25 秒），就绪后自动重连")
         } catch {
             showToast(error.localizedDescription, isError: true)
         }
@@ -1255,11 +1345,15 @@ final class F50Store {
         let summary: String
         switch kind {
         case .clashYAML(let rawYAML, let count):
-            yaml = rawYAML
-            summary = "Clash YAML（约 \(max(1, count)) 个节点）"
+            let hardened = ProxyConfigImporter.hardenClashYAML(rawYAML)
+            let fakeNote = hardened.removedFakeNodes.isEmpty ? " · 已加固国内 DNS" : " · 已剔除 \(hardened.removedFakeNodes.count) 个假节点并加固国内 DNS"
+            yaml = hardened.yaml
+            summary = "Clash YAML（约 \(max(1, count)) 个节点\(fakeNote)）"
         case .parsedNodes(let nodes, let source):
-            yaml = ProxyConfigImporter.buildMihomoYAML(from: nodes, title: source)
-            summary = "\(source)（\(nodes.count) 个节点）"
+            let (cleanNodes, removedFake) = ProxyConfigImporter.filterBogusNodes(nodes)
+            let fakeNote = removedFake > 0 ? " · 已剔除 \(removedFake) 个假节点" : ""
+            yaml = ProxyConfigImporter.buildMihomoYAML(from: cleanNodes, title: source)
+            summary = "\(source)（\(cleanNodes.count) 个节点\(fakeNote)）"
         case .subscriptionURL(let url, _):
             let fetched = try await ProxyConfigImporter.fetchAndConvertSubscription(urlString: url)
             yaml = fetched.yaml
@@ -1322,7 +1416,8 @@ final class F50Store {
             ),
             DiagnosticStep(id: "clash", title: "OpenClash 引擎运行状态", icon: "shield.lefthalf.filled", status: .pending),
             DiagnosticStep(id: "nodes", title: "代理订阅与可用节点", icon: "globe.asia.australia.fill", status: .pending),
-            DiagnosticStep(id: "latency", title: "最快节点延迟与连通测速", icon: "bolt.horizontal.fill", status: .pending)
+            DiagnosticStep(id: "latency", title: "最快节点延迟与连通测速", icon: "bolt.horizontal.fill", status: .pending),
+            DiagnosticStep(id: "opt_5g", title: "5G 避坑调优（IPv6 / AAAA / 国内 DNS / 假节点）", icon: "gauge.with.dots.needle.67percent", status: .pending)
         ]
 
         // Step 1: Router connectivity
@@ -1339,6 +1434,8 @@ final class F50Store {
             setDiag("clash", snapshot.openClashRunning ? .pass("演示：OpenClash 运行中") : .warn("代理当前关闭"), fix: snapshot.openClashRunning ? nil : "开启代理", action: "toggle_clash")
             setDiag("nodes", .pass("演示：\(proxyNodes.count) 个模拟节点"))
             setDiag("latency", .pass("演示：最快节点 42 ms"))
+            let issues = snapshot.networkAudit.issueCount
+            setDiag("opt_5g", issues == 0 ? .pass("演示：全部 5G 避坑项均已通过") : .warn("演示：发现 \(issues) 项 5G 暗坑可一键修复"), fix: issues == 0 ? nil : "一键修复 5G 暗坑", action: "optimize_5g")
             hapticSuccessTrigger += 1
             return
         }
@@ -1346,10 +1443,12 @@ final class F50Store {
         await refreshSnapshotSilently()
         setDiag("router", .pass("已直连 \(routerHost) · 识别模式：\(snapshot.deviceProfile.shortName)"))
 
-        // Step 2: 5G Cellular or Generic OpenWrt System WAN
+        // Step 2: 5G Cellular or Generic OpenWrt System WAN (with External SIM 1 priority check!)
         setDiag("cell", .running)
         if !snapshot.capabilities.supportsMu300Dash {
             setDiag("cell", .pass("\(snapshot.model) · \(snapshot.openwrtRelease) · 可用内存 \(snapshot.memAvailMB) MB"))
+        } else if snapshot.shouldSuggestExternalSim1 {
+            setDiag("cell", .warn("当前使用内置卡（卡 \(snapshot.activeCard)），插了实体卡请切「外置 SIM 1（卡 4）」"), fix: "一键切外置 SIM 1", action: "switch_sim_4")
         } else if snapshot.cellularOnline {
             setDiag("cell", .pass("\(snapshot.networkType) · \(snapshot.operatorName) · \(String(format: "%.1f", snapshot.rsrp)) dBm (\(snapshot.signalQualityText))"))
         } else if snapshot.repeaterConnected {
@@ -1397,6 +1496,18 @@ final class F50Store {
                 setDiag("latency", .warn("测速接口暂未响应：\(error.localizedDescription)"), fix: "重启 OpenClash", action: "restart_clash")
             }
         }
+        // Step 6: 5G Network Optimization Pitfall Audit
+        setDiag("opt_5g", .running)
+        if snapshot.networkAudit.available {
+            let issues = snapshot.networkAudit.issueCount
+            if issues == 0 {
+                setDiag("opt_5g", .pass("全部 \(snapshot.networkAudit.items.count) 项 5G 避坑优化均已达标"))
+            } else {
+                setDiag("opt_5g", .warn("发现 \(issues) 项 5G 网络暗坑（IPv6 / AAAA / 国内 DNS / 假节点钩子）"), fix: "一键修复 5G 暗坑", action: "optimize_5g")
+            }
+        } else {
+            setDiag("opt_5g", .warn("未能读取 dhcp/openclash 配置"))
+        }
         hapticSuccessTrigger += 1
     }
 
@@ -1408,6 +1519,12 @@ final class F50Store {
         } else if actionId == "smart_import" {
             showDiagnosticsSheet = false
             showSmartImportSheet = true
+        } else if actionId == "switch_sim_4" {
+            await switchToExternalSim1()
+            await runDiagnostics()
+        } else if actionId == "optimize_5g" {
+            await applyNetworkOptimizations()
+            await runDiagnostics()
         } else if actionId == "reset_modem" {
             await resetModem()
         } else if actionId == "openclash_on" || actionId == "toggle_clash" {
