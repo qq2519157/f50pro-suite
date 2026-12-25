@@ -11,8 +11,8 @@ android {
         applicationId = "ing.yushu.f50pro"
         minSdk = 29
         targetSdk = 35
-        versionCode = 180
-        versionName = "1.8.0"
+        versionCode = 190
+        versionName = "1.9.0"
     }
 
     buildTypes {

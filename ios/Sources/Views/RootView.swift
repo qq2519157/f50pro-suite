@@ -189,6 +189,11 @@ struct RootView: View {
                             .font(.caption.weight(.bold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
+                        if !store.isAdvancedMode && store.hasNewSuiteUpdate {
+                            Circle()
+                                .fill(Color.green)
+                                .frame(width: 7, height: 7)
+                        }
                     }
                     .foregroundStyle(store.isAdvancedMode ? Color.white : Color.primary)
                     .padding(.horizontal, 11)
@@ -211,6 +216,7 @@ struct RootView: View {
         if store.isAdvancedMode {
             FloatingGlassTabBar(
                 activeMode: store.activeProTab,
+                badgeMode: store.hasNewSuiteUpdate ? .system : nil,
                 onSelectMode: { store.selectProTab($0) },
                 onSwipeStep: { store.stepProTab($0) }
             )

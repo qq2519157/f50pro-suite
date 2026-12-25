@@ -1141,3 +1141,308 @@ enum ProxyConfigImporter {
         return "\"\(escaped)\""
     }
 }
+
+// MARK: - Magpie-Style Unified Suite Auto-Updater (Pure Foundation, Swift 6 Sendable)
+
+struct SuiteUpdateCheckResult: Sendable, Equatable {
+    let ok: Bool
+    let reachedServer: Bool
+    let offline: Bool
+    let hasUpdate: Bool
+    let currentVersion: String
+    let latestTag: String?
+    let downloadURL: String?
+    let releaseURL: String?
+    let mirrorPrefix: String
+    let error: String?
+    let pathUsed: String
+}
+
+enum F50SuiteUpdater: Sendable {
+    static let githubRepo = "yushu-ing/f50pro-suite"
+    static let presetMirror = "https://ghfast.top/"
+    static let defaultFallbackVersion = "1.9.0"
+
+    private static let stripTails = [
+        "https://github.com",
+        "http://github.com",
+        "https://raw.githubusercontent.com",
+        "http://raw.githubusercontent.com"
+    ]
+
+    static func validateAndNormalizeMirror(_ raw: String) -> (prefix: String, error: String?) {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.isEmpty { return ("", nil) }
+
+        let forbiddenChars = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "'\"`$;|&<>\\"))
+        if s.rangeOfCharacter(from: forbiddenChars) != nil {
+            return ("", "镜像地址不能包含空格或 Shell 特殊字符（如 ; | & $ ` 引号）")
+        }
+
+        let lowerInitial = s.lowercased()
+        if !lowerInitial.hasPrefix("http://") && !lowerInitial.hasPrefix("https://") {
+            s = "https://\(s)"
+        }
+
+        let lowerAfterScheme = s.lowercased()
+        for tail in stripTails {
+            if let range = lowerAfterScheme.range(of: tail), range.lowerBound > lowerAfterScheme.startIndex {
+                let offset = lowerAfterScheme.distance(from: lowerAfterScheme.startIndex, to: range.lowerBound)
+                let cutIdx = s.index(s.startIndex, offsetBy: offset)
+                s = String(s[..<cutIdx])
+                break
+            }
+        }
+
+        if !s.hasSuffix("/") {
+            s.append("/")
+        }
+
+        guard let url = URL(string: s),
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = url.host?.lowercased(),
+              !host.isEmpty,
+              (host.contains(".") || host == "localhost" || host.contains(":")) else {
+            return ("", "镜像前缀格式无效，示例：https://ghfast.top/")
+        }
+
+        if host == "github.com" || host == "raw.githubusercontent.com" {
+            return ("", "直连 GitHub 请直接留空，无需填写 github.com")
+        }
+
+        return (s, nil)
+    }
+
+    static func wrapGitHubURL(_ rawURL: String, mirrorPrefix: String) -> String {
+        let clean = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = mirrorPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prefix.isEmpty else { return clean }
+        let lower = clean.lowercased()
+        if lower.hasPrefix("https://github.com/") || lower.hasPrefix("https://raw.githubusercontent.com/") {
+            return prefix + clean
+        }
+        return clean
+    }
+
+    static func extractReleaseTag(from text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: "/releases/tag/([A-Za-z0-9._-]+)") else { return nil }
+        let nsRange = NSRange(text.startIndex..., in: text)
+        guard let match = regex.firstMatch(in: text, range: nsRange),
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: text) else {
+            return nil
+        }
+        return String(text[range])
+    }
+
+    static func parseSemVer(_ raw: String) -> [Int]? {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        if s.hasPrefix("v") || s.hasPrefix("V") {
+            s = String(s.dropFirst())
+        }
+        if let dash = s.firstIndex(of: "-") {
+            s = String(s[..<dash])
+        }
+        if let plus = s.firstIndex(of: "+") {
+            s = String(s[..<plus])
+        }
+        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        let parts = s.split(separator: ".", omittingEmptySubsequences: false)
+        var nums: [Int] = []
+        nums.reserveCapacity(parts.count)
+        for p in parts {
+            guard !p.isEmpty, p.allSatisfy(\.isNumber), let n = Int(p) else { return nil }
+            nums.append(n)
+        }
+        return nums
+    }
+
+    static func isVersion(_ candidate: String, newerThan current: String) -> Bool {
+        guard let ca = parseSemVer(candidate), let cu = parseSemVer(current) else { return false }
+        let count = max(ca.count, cu.count)
+        for i in 0..<count {
+            let a = i < ca.count ? ca[i] : 0
+            let b = i < cu.count ? cu[i] : 0
+            if a != b { return a > b }
+        }
+        return false
+    }
+
+    static func sanitizeShellHost(_ host: String) -> String {
+        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.:[]-")
+        guard !trimmed.isEmpty, trimmed.count <= 128,
+              trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+            return "192.168.77.1"
+        }
+        return trimmed
+    }
+
+    static func buildUpgradeCommand(mirrorRaw: String, routerHost: String) -> String {
+        let v = validateAndNormalizeMirror(mirrorRaw)
+        let mirrorPrefix = v.error == nil ? v.prefix : ""
+        let safeHost = sanitizeShellHost(routerHost)
+        let scriptURL = wrapGitHubURL("https://raw.githubusercontent.com/\(githubRepo)/main/scripts/install.sh", mirrorPrefix: mirrorPrefix)
+        if mirrorPrefix.isEmpty {
+            return "curl -fsSL '\(scriptURL)' | sh -s -- --host '\(safeHost)'"
+        }
+        return "curl -fsSL '\(scriptURL)' | sh -s -- --host '\(safeHost)' --mirror '\(mirrorPrefix)'"
+    }
+
+    static func pickReleaseDownloadURL(from json: [String: Any], mirrorPrefix: String) -> (downloadURL: String, releaseURL: String) {
+        let tag = (json["tag_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawPage = ((json["html_url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            ?? (tag.isEmpty ? "https://github.com/\(githubRepo)/releases/latest" : "https://github.com/\(githubRepo)/releases/tag/\(tag)")
+        var ipaURL = ""
+        if let assets = json["assets"] as? [[String: Any]] {
+            for asset in assets {
+                let name = (asset["name"] as? String) ?? ""
+                let url = (asset["browser_download_url"] as? String) ?? ""
+                if !url.isEmpty && (name.lowercased().hasSuffix(".ipa") || url.lowercased().hasSuffix(".ipa")) {
+                    ipaURL = url
+                    break
+                }
+            }
+        }
+        let releaseURL = wrapGitHubURL(rawPage, mirrorPrefix: mirrorPrefix)
+        let downloadURL = wrapGitHubURL(ipaURL.isEmpty ? rawPage : ipaURL, mirrorPrefix: mirrorPrefix)
+        return (downloadURL, releaseURL)
+    }
+
+    static func checkForUpdates(
+        currentVersion: String,
+        mirrorRaw: String,
+        session: URLSession = .shared
+    ) async -> SuiteUpdateCheckResult {
+        let curVer = currentVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? defaultFallbackVersion
+            : currentVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let validation = validateAndNormalizeMirror(mirrorRaw)
+        if let err = validation.error {
+            return SuiteUpdateCheckResult(
+                ok: false, reachedServer: false, offline: false, hasUpdate: false,
+                currentVersion: curVer, latestTag: nil, downloadURL: nil, releaseURL: nil,
+                mirrorPrefix: "", error: err, pathUsed: "validation"
+            )
+        }
+
+        let mirrorPrefix = validation.prefix
+        let apiURLString = "https://api.github.com/repos/\(githubRepo)/releases/latest"
+        var latestTag: String? = nil
+        var downloadURL: String? = nil
+        var releaseURL: String? = nil
+        var reachedServer = false
+        var pathUsed = ""
+
+        // Path 1: Direct GitHub API (only when no mirror configured)
+        if mirrorPrefix.isEmpty, let apiURL = URL(string: apiURLString) {
+            var req = URLRequest(url: apiURL)
+            req.timeoutInterval = 7
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            req.setValue("F50Pro-iOS/\(curVer)", forHTTPHeaderField: "User-Agent")
+            if let (data, resp) = try? await session.data(for: req),
+               let http = resp as? HTTPURLResponse {
+                if http.statusCode == 404 {
+                    reachedServer = true
+                    pathUsed = "api-404"
+                } else if (200...299).contains(http.statusCode),
+                          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                          let tag = (obj["tag_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          !tag.isEmpty {
+                    reachedServer = true
+                    latestTag = tag
+                    let picked = pickReleaseDownloadURL(from: obj, mirrorPrefix: "")
+                    downloadURL = picked.downloadURL
+                    releaseURL = picked.releaseURL
+                    pathUsed = "api"
+                }
+            }
+        }
+
+        // Path 2: Mirror-compatible releases/latest redirect URL + 64KB HTML body extraction
+        if latestTag == nil && !reachedServer,
+           let latestURL = URL(string: "\(mirrorPrefix)https://github.com/\(githubRepo)/releases/latest") {
+            var req = URLRequest(url: latestURL)
+            req.timeoutInterval = 8
+            req.setValue("F50Pro-iOS/\(curVer)", forHTTPHeaderField: "User-Agent")
+            req.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
+            if let (data, resp) = try? await session.data(for: req),
+               let http = resp as? HTTPURLResponse {
+                if http.statusCode == 404 {
+                    reachedServer = true
+                    pathUsed = "mirror-404"
+                } else if (200...399).contains(http.statusCode) {
+                    reachedServer = true
+                    var tag = resp.url.flatMap { extractReleaseTag(from: $0.absoluteString) }
+                    if tag == nil {
+                        let snippetData = data.prefix(65536)
+                        if let html = String(data: snippetData, encoding: .utf8) {
+                            tag = extractReleaseTag(from: html)
+                        }
+                    }
+                    if let resolved = tag {
+                        latestTag = resolved
+                        let page = wrapGitHubURL("https://github.com/\(githubRepo)/releases/tag/\(resolved)", mirrorPrefix: mirrorPrefix)
+                        releaseURL = page
+                        downloadURL = page
+                        pathUsed = "mirror-latest"
+                    }
+                }
+            }
+        }
+
+        // Path 3: Direct GitHub API metadata fallback when mirror didn't resolve tag (downloads STILL mirror-wrapped)
+        if latestTag == nil && !mirrorPrefix.isEmpty, let apiURL = URL(string: apiURLString) {
+            var req = URLRequest(url: apiURL)
+            req.timeoutInterval = 6
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            req.setValue("F50Pro-iOS/\(curVer)", forHTTPHeaderField: "User-Agent")
+            if let (data, resp) = try? await session.data(for: req),
+               let http = resp as? HTTPURLResponse {
+                if http.statusCode == 404 {
+                    reachedServer = true
+                    pathUsed = "api-fallback-404"
+                } else if (200...299).contains(http.statusCode),
+                          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                          let tag = (obj["tag_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          !tag.isEmpty {
+                    reachedServer = true
+                    latestTag = tag
+                    let picked = pickReleaseDownloadURL(from: obj, mirrorPrefix: mirrorPrefix)
+                    downloadURL = picked.downloadURL
+                    releaseURL = picked.releaseURL
+                    pathUsed = "api-fallback"
+                }
+            }
+        }
+
+        let releasesFallback = wrapGitHubURL("https://github.com/\(githubRepo)/releases", mirrorPrefix: mirrorPrefix)
+        guard let finalTag = latestTag else {
+            if reachedServer {
+                return SuiteUpdateCheckResult(
+                    ok: true, reachedServer: true, offline: false, hasUpdate: false,
+                    currentVersion: curVer, latestTag: nil, downloadURL: nil, releaseURL: releasesFallback,
+                    mirrorPrefix: mirrorPrefix, error: nil, pathUsed: pathUsed.isEmpty ? "no-release" : pathUsed
+                )
+            }
+            return SuiteUpdateCheckResult(
+                ok: false, reachedServer: false, offline: true, hasUpdate: false,
+                currentVersion: curVer, latestTag: nil, downloadURL: nil, releaseURL: releasesFallback,
+                mirrorPrefix: mirrorPrefix, error: "当前无外网连接（纯局域网连入 F50 Pro）或镜像超时", pathUsed: "offline"
+            )
+        }
+
+        let hasUpdate = isVersion(finalTag, newerThan: curVer)
+        let finalRelease = releaseURL ?? wrapGitHubURL("https://github.com/\(githubRepo)/releases/tag/\(finalTag)", mirrorPrefix: mirrorPrefix)
+        let finalDownload = downloadURL ?? finalRelease
+        return SuiteUpdateCheckResult(
+            ok: true, reachedServer: true, offline: false, hasUpdate: hasUpdate,
+            currentVersion: curVer, latestTag: finalTag, downloadURL: finalDownload, releaseURL: finalRelease,
+            mirrorPrefix: mirrorPrefix, error: nil, pathUsed: pathUsed
+        )
+    }
+}

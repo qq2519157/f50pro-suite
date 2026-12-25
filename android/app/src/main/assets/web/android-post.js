@@ -3,6 +3,36 @@
   "use strict";
   const Native = window.F50Native || null;
   window.__f50DemoMode = false;
+  window.__f50IsAndroidApp = true;
+
+  // Sync persisted mirror from native SharedPreferences into web preferences
+  try {
+    if (Native && typeof Native.getUpdateMirror === "function") {
+      const nativeMirror = String(Native.getUpdateMirror() || "");
+      if (nativeMirror && !app.updateMirror) {
+        app.updateMirror = nativeMirror;
+        savePrefs();
+      } else if (app.updateMirror && !nativeMirror && typeof Native.setUpdateMirror === "function") {
+        Native.setUpdateMirror(app.updateMirror);
+      }
+    }
+  } catch (_) {}
+
+  // Native 3-way CORS-free update checker via LocalF50ProxyServer /__check_update__
+  window.__f50NativeCheckUpdate = async function (mirrorPrefix, currentVersion) {
+    const resp = await fetch("/__check_update__", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mirror: String(mirrorPrefix || ""),
+        currentVersion: String(currentVersion || "1.9.0"),
+      }),
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  };
 
   function haptic(kind) {
     try { if (Native && typeof Native.haptic === "function") Native.haptic(kind || "light"); } catch (_) {}
@@ -432,11 +462,36 @@
       });
     }
 
-    // 5d. Update Settings footer text for native Android app
+    // 5d. Update Settings footer text & Android APK update buttons
     const footers = document.querySelectorAll("#tab-device .muted");
     if (footers.length) {
+      const appVer = (Native && typeof Native.getAppVersionName === "function" && Native.getAppVersionName()) || "1.9.0";
       const last = footers[footers.length - 1];
-      last.innerHTML = "F50 Pro Android v1.8.0 · 3D 控制台原生伴侣版<br/>支持扫码免密配对、5G 一键防坑自愈、手机 5G 离线暂存订阅与免部署直连 · 与中兴通讯官方无关";
+      last.innerHTML = `F50 Pro Android v${appVer} · 3D 控制台原生伴侣版<br/>支持扫码免密配对、Magpie 镜像加速更新、5G 一键防坑自愈与手机 5G 离线暂存订阅 · 与中兴通讯官方无关`;
+    }
+
+    // 5d-2. Enhance Magpie Update Banner for Android APK direct download & link copy
+    const dlBtn = $("btn-upd-download");
+    if (dlBtn) {
+      dlBtn.textContent = "镜像下载 APK";
+    }
+    const bannerRow = dlBtn && dlBtn.parentNode;
+    if (bannerRow && !$("btn-upd-copy-apk")) {
+      const copyApkBtn = document.createElement("button");
+      copyApkBtn.id = "btn-upd-copy-apk";
+      copyApkBtn.type = "button";
+      copyApkBtn.className = "btn btn-sm";
+      copyApkBtn.style.cssText = "flex:1;";
+      copyApkBtn.textContent = "复制 APK 链接";
+      bannerRow.insertBefore(copyApkBtn, dlBtn.nextSibling);
+      copyApkBtn.addEventListener("click", () => {
+        const url = (app.updateState && (app.updateState.downloadUrl || app.updateState.releaseUrl)) || "";
+        if (!url) { showToast("请先检查更新获取下载地址", "err"); return; }
+        copyText(url, "已复制镜像 APK 下载链接");
+      });
+    }
+    if (typeof renderUpdateCard === "function") {
+      renderUpdateCard();
     }
 
     // 5e. Native JSON preference export (replaces WebView blob download)
@@ -449,6 +504,7 @@
           host: app.host || "192.168.77.1",
           username: app.username || "root",
           theme: app.theme || "auto",
+          updateMirror: app.updateMirror || "",
           note: "已自动脱敏不含密码与会话令牌",
         }, null, 2);
         Native.shareJsonExport("f50pro-android-prefs.json", payload);

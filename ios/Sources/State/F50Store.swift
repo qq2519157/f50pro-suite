@@ -114,6 +114,41 @@ final class F50Store {
     var diagnosticSteps: [DiagnosticStep] = []
     var isRunningDiagnostics: Bool = false
 
+    // MARK: - Magpie-Style Suite Auto-Updater (Mirror Prefix + 3-Way Release Probe)
+    var updateMirror: String
+    var latestSuiteTag: String? = nil
+    var latestSuiteDownloadURL: String? = nil
+    var latestSuiteReleaseURL: String? = nil
+    var isCheckingSuiteUpdate: Bool = false
+    var hasNewSuiteUpdate: Bool = false
+    var suiteUpdateStatusText: String = "支持 3 路容错探测；纯局域网连入 F50 Pro 时静默跳过不打扰。"
+    var suiteUpdateStatusIsError: Bool = false
+    private var hasScheduledStartupUpdateCheck: Bool = false
+    private var lastSuiteUpdateCheckAt: Double = 0
+    private let suiteSilentUpdateInterval: Double = 6 * 60 * 60
+
+    var currentAppVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+            .flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            ?? F50SuiteUpdater.defaultFallbackVersion
+    }
+
+    var routerUpgradeCommand: String {
+        F50SuiteUpdater.buildUpgradeCommand(mirrorRaw: updateMirror, routerHost: routerHost)
+    }
+
+    var preferredSuiteDownloadURL: URL? {
+        let v = F50SuiteUpdater.validateAndNormalizeMirror(updateMirror)
+        let prefix = v.error == nil ? v.prefix : ""
+        let fallback: String
+        if let tag = latestSuiteTag, !tag.isEmpty {
+            fallback = F50SuiteUpdater.wrapGitHubURL("https://github.com/\(F50SuiteUpdater.githubRepo)/releases/tag/\(tag)", mirrorPrefix: prefix)
+        } else {
+            fallback = F50SuiteUpdater.wrapGitHubURL("https://github.com/\(F50SuiteUpdater.githubRepo)/releases/latest", mirrorPrefix: prefix)
+        }
+        return URL(string: latestSuiteDownloadURL ?? latestSuiteReleaseURL ?? fallback)
+    }
+
     // MARK: - 3-Channel Native Haptics
     var hapticSelectionTrigger: Int = 0
     var hapticImpactTrigger: Int = 0
@@ -138,6 +173,8 @@ final class F50Store {
         self.routerPassword = savedPass
         let savedQuota = UserDefaults.standard.double(forKey: "f50pro.monthlyQuotaGB")
         self.monthlyQuotaGB = savedQuota > 0 ? savedQuota : 100.0
+        self.updateMirror = UserDefaults.standard.string(forKey: "f50pro.updateMirror") ?? ""
+        self.lastSuiteUpdateCheckAt = UserDefaults.standard.double(forKey: "f50pro.lastSuiteUpdateCheckAt")
         if let data = UserDefaults.standard.data(forKey: "f50pro.stagedConfig"),
            let decoded = try? JSONDecoder().decode(StagedConfig.self, from: data) {
             self.stagedConfig = decoded
@@ -177,6 +214,7 @@ final class F50Store {
 
     func start() {
         startNetworkMonitor()
+        scheduleSilentSuiteUpdateCheckIfNeeded()
         if routerPassword.isEmpty {
             connectionState = .demoMode
             return
@@ -1619,6 +1657,116 @@ final class F50Store {
         } catch {
             showToast("在线检查更新失败（需路由器联网）：\(error.localizedDescription)", isError: true)
         }
+    }
+
+    // MARK: - Magpie-Style Suite Auto-Updater Actions
+
+    func scheduleSilentSuiteUpdateCheckIfNeeded() {
+        guard !hasScheduledStartupUpdateCheck else { return }
+        hasScheduledStartupUpdateCheck = true
+        let now = Date().timeIntervalSince1970
+        guard now - lastSuiteUpdateCheckAt >= suiteSilentUpdateInterval else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard let self, !Task.isCancelled else { return }
+            await self.checkSuiteUpdates(silent: true)
+        }
+    }
+
+    @discardableResult
+    func applyUpdateMirror(_ raw: String, quiet: Bool = false) -> String? {
+        let validation = F50SuiteUpdater.validateAndNormalizeMirror(raw)
+        if let err = validation.error {
+            suiteUpdateStatusText = err
+            suiteUpdateStatusIsError = true
+            if !quiet { showToast(err, isError: true) }
+            return nil
+        }
+        updateMirror = validation.prefix
+        UserDefaults.standard.set(validation.prefix, forKey: "f50pro.updateMirror")
+        suiteUpdateStatusIsError = false
+        if let tag = latestSuiteTag, !tag.isEmpty {
+            let page = F50SuiteUpdater.wrapGitHubURL("https://github.com/\(F50SuiteUpdater.githubRepo)/releases/tag/\(tag)", mirrorPrefix: validation.prefix)
+            latestSuiteReleaseURL = page
+            if let existingDL = latestSuiteDownloadURL, existingDL.lowercased().hasSuffix(".ipa") {
+                if let ghIdx = existingDL.range(of: "https://github.com/") {
+                    latestSuiteDownloadURL = F50SuiteUpdater.wrapGitHubURL(String(existingDL[ghIdx.lowerBound...]), mirrorPrefix: validation.prefix)
+                }
+            } else {
+                latestSuiteDownloadURL = page
+            }
+        }
+        if !quiet {
+            hapticSelectionTrigger += 1
+            showToast(validation.prefix.isEmpty ? "已切换为直连 GitHub" : "已保存加速镜像：\(validation.prefix)")
+        }
+        return validation.prefix
+    }
+
+    func checkSuiteUpdates(silent: Bool = false) async {
+        guard !isCheckingSuiteUpdate else { return }
+        guard let normalized = applyUpdateMirror(updateMirror, quiet: true) else {
+            if !silent { showToast(suiteUpdateStatusText, isError: true) }
+            return
+        }
+        if !silent {
+            hapticImpactTrigger += 1
+            suiteUpdateStatusText = normalized.isEmpty ? "正在直连 GitHub 检查新版..." : "正在通过 \(normalized) 探测新版..."
+            suiteUpdateStatusIsError = false
+        }
+        isCheckingSuiteUpdate = true
+        defer { isCheckingSuiteUpdate = false }
+
+        let res = await F50SuiteUpdater.checkForUpdates(currentVersion: currentAppVersion, mirrorRaw: normalized)
+        if res.reachedServer {
+            lastSuiteUpdateCheckAt = Date().timeIntervalSince1970
+            UserDefaults.standard.set(lastSuiteUpdateCheckAt, forKey: "f50pro.lastSuiteUpdateCheckAt")
+        }
+
+        if res.hasUpdate, let tag = res.latestTag {
+            withAnimation(.snappy(duration: 0.24)) {
+                hasNewSuiteUpdate = true
+                latestSuiteTag = tag
+                latestSuiteDownloadURL = res.downloadURL
+                latestSuiteReleaseURL = res.releaseURL
+                suiteUpdateStatusText = "发现新版本 \(tag)（当前 v\(currentAppVersion)）"
+                suiteUpdateStatusIsError = false
+            }
+            if !silent {
+                hapticSuccessTrigger += 1
+                showToast("发现新版本 \(tag)")
+            }
+        } else if res.ok {
+            withAnimation(.snappy(duration: 0.24)) {
+                hasNewSuiteUpdate = false
+                latestSuiteTag = res.latestTag
+                latestSuiteDownloadURL = res.downloadURL
+                latestSuiteReleaseURL = res.releaseURL
+                let suffix = res.latestTag.map { "（线上 \($0)）" } ?? "（暂未发布新 Release）"
+                suiteUpdateStatusText = "当前已是最新版本 v\(currentAppVersion)\(suffix)"
+                suiteUpdateStatusIsError = false
+            }
+            if !silent {
+                hapticSuccessTrigger += 1
+                showToast("当前已是最新版本")
+            }
+        } else {
+            // Offline / pure LAN F50 Pro Wi-Fi: never alert or toast during silent check
+            if !silent {
+                suiteUpdateStatusText = (res.error ?? "暂时无法访问更新源") + "。切手机流量或点选 ghfast.top 镜像后重试。"
+                suiteUpdateStatusIsError = false
+            }
+        }
+    }
+
+    func copyRouterUpgradeCommand() {
+        guard applyUpdateMirror(updateMirror, quiet: true) != nil else {
+            showToast(suiteUpdateStatusText, isError: true)
+            return
+        }
+        UIPasteboard.general.string = routerUpgradeCommand
+        hapticSuccessTrigger += 1
+        showToast("已复制一键升级部署命令")
     }
 
     // MARK: - Helpers

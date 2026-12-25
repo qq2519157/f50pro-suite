@@ -125,4 +125,26 @@ class F50NativeBridge(
     fun clearStagedConfig() {
         appPrefs.edit().remove("staged_config").apply()
     }
+
+    @JavascriptInterface
+    fun getAppVersionName(): String {
+        return runCatching {
+            @Suppress("DEPRECATION")
+            val pkg = activity.packageManager.getPackageInfo(activity.packageName, 0)
+            pkg.versionName?.takeIf { it.isNotBlank() } ?: "1.9.0"
+        }.getOrDefault("1.9.0")
+    }
+
+    @JavascriptInterface
+    fun getUpdateMirror(): String {
+        return appPrefs.getString("update_mirror", "") ?: ""
+    }
+
+    @JavascriptInterface
+    fun setUpdateMirror(mirror: String) {
+        val validated = UpdateChecker.validateAndNormalizeMirror(mirror)
+        if (validated.error == null) {
+            appPrefs.edit().putString("update_mirror", validated.prefix).apply()
+        }
+    }
 }

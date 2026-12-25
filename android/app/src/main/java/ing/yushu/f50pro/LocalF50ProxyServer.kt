@@ -110,6 +110,9 @@ class LocalF50ProxyServer(private val appContext: Context) {
                     pathOnly == "/__remote_fetch__" && method == "POST" -> {
                         handleRemoteFetch(body, output)
                     }
+                    pathOnly == "/__check_update__" && method == "POST" -> {
+                        handleCheckUpdate(body, output)
+                    }
                     method == "GET" || method == "HEAD" -> {
                         handleStaticAsset(pathOnly, method == "HEAD", output)
                     }
@@ -211,7 +214,7 @@ class LocalF50ProxyServer(private val appContext: Context) {
             reqHeaders["content-type"]?.let { conn.setRequestProperty("Content-Type", it) }
             reqHeaders["authorization"]?.let { conn.setRequestProperty("Authorization", it) }
             reqHeaders["accept"]?.let { conn.setRequestProperty("Accept", it) }
-            conn.setRequestProperty("User-Agent", reqHeaders["user-agent"] ?: "F50Pro-Android/1.8.0")
+            conn.setRequestProperty("User-Agent", reqHeaders["user-agent"] ?: "F50Pro-Android/1.9.0")
 
             if (targetPath.startsWith("/cgi-bin/luci")) {
                 val cookies = cookieJar[hostOnly]
@@ -309,6 +312,24 @@ class LocalF50ProxyServer(private val appContext: Context) {
             writeResponse(output, 502, "application/json; charset=utf-8", err.toString().toByteArray(StandardCharsets.UTF_8))
         } catch (e: Exception) {
             val err = JSONObject().put("ok", false).put("error", e.message ?: "拉取订阅失败")
+            writeResponse(output, 200, "application/json; charset=utf-8", err.toString().toByteArray(StandardCharsets.UTF_8))
+        }
+    }
+
+    private fun handleCheckUpdate(reqBody: ByteArray, output: OutputStream) {
+        try {
+            val req = if (reqBody.isEmpty()) JSONObject() else JSONObject(String(reqBody, StandardCharsets.UTF_8))
+            val mirror = req.optString("mirror", "")
+            val currentVersion = req.optString("currentVersion", "1.9.0")
+            val result = UpdateChecker.checkForUpdates(mirror, currentVersion)
+            writeResponse(output, 200, "application/json; charset=utf-8", result.toString().toByteArray(StandardCharsets.UTF_8))
+        } catch (e: Exception) {
+            val err = JSONObject()
+                .put("ok", false)
+                .put("reachedServer", false)
+                .put("offline", true)
+                .put("hasUpdate", false)
+                .put("error", e.message ?: "检查更新失败")
             writeResponse(output, 200, "application/json; charset=utf-8", err.toString().toByteArray(StandardCharsets.UTF_8))
         }
     }

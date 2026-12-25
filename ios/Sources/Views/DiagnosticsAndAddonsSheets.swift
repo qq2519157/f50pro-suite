@@ -292,6 +292,9 @@ struct AddonsFirmwareSheet: View {
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(uiColor: .secondarySystemGroupedBackground)))
 
+                    // Suite Auto-Update & Mirror Acceleration Card
+                    SuiteUpdateCardView(store: store, inSheet: true)
+
                     // Modular Addons List (f50pro-addons)
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {

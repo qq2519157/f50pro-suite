@@ -976,6 +976,9 @@ struct ProSystemTab: View {
                     }
                 }
 
+                // Magpie-Style Suite Auto-Update & Mirror Acceleration Card
+                SuiteUpdateCardView(store: store, inSheet: false)
+
                 // Hardware Key Cheat Card (F50 Pro only)
                 if store.snapshot.capabilities.supportsF50ProKeys {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1023,6 +1026,167 @@ struct ProSystemTab: View {
             Spacer()
         }
         .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Shared Magpie-Style Suite Update & Mirror Card (ProSystemTab + AddonsFirmwareSheet)
+
+struct SuiteUpdateCardView: View {
+    @Bindable var store: F50Store
+    var inSheet: Bool = false
+    @Environment(\.openURL) private var openURL
+
+    private var normalizedMirrorPrefix: String? {
+        let v = F50SuiteUpdater.validateAndNormalizeMirror(store.updateMirror)
+        return v.error == nil ? v.prefix : nil
+    }
+
+    var body: some View {
+        let cardContent = VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Label("套件更新与加速镜像", systemImage: "arrow.down.circle.fill")
+                    .font(.subheadline.weight(.bold))
+                Spacer()
+                Text("v\(store.currentAppVersion)")
+                    .font(.caption2.weight(.bold).monospaced())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+            }
+
+            if store.hasNewSuiteUpdate, let latest = store.latestSuiteTag {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Color.green)
+                            .frame(width: 8, height: 8)
+                        Text("发现新版本 \(latest)")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.green)
+                        Spacer()
+                    }
+                    Text("支持镜像打开 Release / IPA，或通过 TestFlight 覆盖升级（原路由器凭据与偏好自动保留）。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Button {
+                            if let url = store.preferredSuiteDownloadURL {
+                                store.hapticSelectionTrigger += 1
+                                openURL(url)
+                            }
+                        } label: {
+                            Label("镜像打开 Release / IPA", systemImage: "safari.fill")
+                                .font(.caption.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .nativeGlassButton(prominent: true)
+
+                        Button {
+                            if let urlStr = store.preferredSuiteDownloadURL?.absoluteString {
+                                UIPasteboard.general.string = urlStr
+                                store.hapticSuccessTrigger += 1
+                                store.showToast("已复制加速下载链接")
+                            }
+                        } label: {
+                            Label("复制链接", systemImage: "doc.on.doc")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .nativeGlassButton()
+                    }
+                }
+                .padding(11)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.green.opacity(0.11))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(Color.green.opacity(0.32), lineWidth: 0.7)
+                        )
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("GitHub 加速镜像前缀（留空直连，自动清理粘贴后缀）")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                TextField("留空直连 GitHub，国内推荐 https://ghfast.top/", text: $store.updateMirror)
+                    .font(.caption.monospaced())
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .submitLabel(.done)
+                    .onSubmit {
+                        _ = store.applyUpdateMirror(store.updateMirror)
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 9)
+                    .background(GlassWell(cornerRadius: 12) { Color.clear })
+
+                HStack(spacing: 8) {
+                    mirrorPresetChip(title: "直连 GitHub", prefix: "")
+                    mirrorPresetChip(title: "国内加速 ghfast.top", prefix: F50SuiteUpdater.presetMirror)
+                    Spacer()
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    Task { await store.checkSuiteUpdates(silent: false) }
+                } label: {
+                    HStack(spacing: 6) {
+                        if store.isCheckingSuiteUpdate {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                        Text(store.isCheckingSuiteUpdate ? "检查中..." : "检查更新")
+                            .font(.caption.weight(.bold))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .nativeGlassButton(prominent: !store.hasNewSuiteUpdate)
+                .disabled(store.isCheckingSuiteUpdate)
+
+                Button {
+                    store.copyRouterUpgradeCommand()
+                } label: {
+                    Label("复制升级命令", systemImage: "terminal.fill")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .nativeGlassButton()
+            }
+
+            Text(store.suiteUpdateStatusText)
+                .font(.caption2)
+                .foregroundStyle(store.suiteUpdateStatusIsError ? Color.red : Color.secondary)
+        }
+        .padding(14)
+
+        if inSheet {
+            cardContent
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(uiColor: .secondarySystemGroupedBackground)))
+        } else {
+            cardContent
+                .liquidGlassRounded(22)
+        }
+    }
+
+    private func mirrorPresetChip(title: String, prefix: String) -> some View {
+        let isActive = normalizedMirrorPrefix == prefix
+        return Button {
+            _ = store.applyUpdateMirror(prefix)
+        } label: {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(isActive ? Color.accentColor : Color.primary.opacity(0.08)))
+                .foregroundStyle(isActive ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
     }
 }
 

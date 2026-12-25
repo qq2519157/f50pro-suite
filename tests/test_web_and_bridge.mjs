@@ -525,4 +525,217 @@ test("Android post-boot bridge runs cleanly over web console (demo mode, staged 
   // Trigger staged push via the DOM button if present, or call directly via exported upload check
   assert.match(postJs, /clearOpenClashChangeMarker/, "android-post.js must clear /tmp/openclash.change before pushing staged config");
   assert.match(postJs, /removedFakeNodes/, "android-post.js must report stripped fake nodes when staging");
+  assert.equal(typeof ctx.__f50NativeCheckUpdate, "function", "android-post.js must wire native /__check_update__ hook");
+  const nativeUpdateRes = await ctx.__f50NativeCheckUpdate("https://ghfast.top/", "1.9.0");
+  assert.equal(nativeUpdateRes.status, "ok");
+  assert.ok(events.some((e) => e.url === "/__check_update__" && e.method === "POST"), "Expected POST /__check_update__ call");
+});
+
+test("Magpie mirror validation, normalization, suffix stripping & shell-injection rejection", () => {
+  const { ctx } = createWebSandbox();
+  const { validateAndNormalizeMirror, wrapGitHubUrl, buildUpgradeCommand } = ctx.__f50Core;
+
+  // Valid cases
+  assert.deepEqual({ ...validateAndNormalizeMirror("") }, { prefix: "", error: null });
+  assert.deepEqual({ ...validateAndNormalizeMirror("   ") }, { prefix: "", error: null });
+  assert.deepEqual({ ...validateAndNormalizeMirror("ghfast.top") }, { prefix: "https://ghfast.top/", error: null });
+  assert.deepEqual({ ...validateAndNormalizeMirror("https://ghfast.top") }, { prefix: "https://ghfast.top/", error: null });
+  assert.deepEqual({ ...validateAndNormalizeMirror("https://ghfast.top/") }, { prefix: "https://ghfast.top/", error: null });
+  assert.deepEqual({ ...validateAndNormalizeMirror("http://127.0.0.1:8080") }, { prefix: "http://127.0.0.1:8080/", error: null });
+  assert.deepEqual({ ...validateAndNormalizeMirror("mirror.example.com/proxy") }, { prefix: "https://mirror.example.com/proxy/", error: null });
+
+  // Auto-strip accidentally pasted target GitHub URLs
+  assert.deepEqual(
+    { ...validateAndNormalizeMirror("https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/latest") },
+    { prefix: "https://ghfast.top/", error: null }
+  );
+  assert.deepEqual(
+    { ...validateAndNormalizeMirror("ghfast.top/https://raw.githubusercontent.com/yushu-ing/f50pro-suite/main/scripts/install.sh") },
+    { prefix: "https://ghfast.top/", error: null }
+  );
+
+  // Reject whitespace, shell metacharacters, bare github.com, invalid host
+  const invalidCases = [
+    "https://ghfast.top/ extra",
+    "https://ghfast.top/';rm -rf /",
+    "https://ghfast.top/\"bad",
+    "https://ghfast.top/`id`",
+    "https://ghfast.top/$(whoami)",
+    "https://ghfast.top/;id",
+    "https://ghfast.top/|cat",
+    "https://ghfast.top/&id",
+    "https://ghfast.top/<a",
+    "https://ghfast.top/>a",
+    "https://ghfast.top/\\x",
+    "https://github.com/yushu-ing/f50pro-suite",
+    "https://raw.githubusercontent.com/yushu-ing/f50pro-suite",
+    "invalidhost",
+    "ftp://ghfast.top/",
+  ];
+  for (const bad of invalidCases) {
+    const res = validateAndNormalizeMirror(bad);
+    assert.ok(res.error, `Expected mirror '${bad}' to be rejected, got prefix='${res.prefix}'`);
+  }
+
+  // URL wrapping & upgrade commands
+  assert.equal(
+    wrapGitHubUrl("https://github.com/yushu-ing/f50pro-suite/releases/tag/v1.9.0", "https://ghfast.top/"),
+    "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/tag/v1.9.0"
+  );
+  assert.equal(
+    wrapGitHubUrl("https://api.github.com/repos/yushu-ing/f50pro-suite/releases/latest", "https://ghfast.top/"),
+    "https://api.github.com/repos/yushu-ing/f50pro-suite/releases/latest"
+  );
+
+  const directCmd = buildUpgradeCommand("", "192.168.77.1", "posix");
+  assert.equal(
+    directCmd,
+    "curl -fsSL 'https://raw.githubusercontent.com/yushu-ing/f50pro-suite/main/scripts/install.sh' | sh -s -- --host '192.168.77.1'"
+  );
+  const mirrorCmd = buildUpgradeCommand("ghfast.top", "192.168.77.1; rm -rf /", "posix");
+  assert.equal(
+    mirrorCmd,
+    "curl -fsSL 'https://ghfast.top/https://raw.githubusercontent.com/yushu-ing/f50pro-suite/main/scripts/install.sh' | sh -s -- --host '192.168.77.1' --mirror 'https://ghfast.top/'"
+  );
+  const psCmd = buildUpgradeCommand("https://ghfast.top/", "192.168.77.1", "powershell");
+  assert.match(psCmd, /Tls12/);
+  assert.match(psCmd, /https:\/\/ghfast\.top\/https:\/\/raw\.githubusercontent\.com\/yushu-ing\/f50pro-suite\/main\/scripts\/install\.ps1/);
+});
+
+test("Magpie strict SemVer comparison & 3-way fault-tolerant releases/latest probe", async () => {
+  const { ctx } = createWebSandbox();
+  const { isVersionNewer, extractReleaseTagFromText, probeSuiteUpdates } = ctx.__f50Core;
+
+  // SemVer matrix
+  assert.equal(isVersionNewer("v1.9.1", "1.9.0"), true);
+  assert.equal(isVersionNewer("v1.10.0", "1.9.0"), true);
+  assert.equal(isVersionNewer("2.0", "1.9.9"), true);
+  assert.equal(isVersionNewer("v1.9.1-rc.1", "1.9.0"), true);
+  assert.equal(isVersionNewer("v1.9.0", "1.9.0"), false);
+  assert.equal(isVersionNewer("1.8.9", "1.9.0"), false);
+  assert.equal(isVersionNewer("v1.9.0-beta.1", "1.9.0"), false);
+  assert.equal(isVersionNewer("invalid", "1.9.0"), false);
+  assert.equal(isVersionNewer("", "1.9.0"), false);
+
+  assert.equal(
+    extractReleaseTagFromText("https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/tag/v1.9.2"),
+    "v1.9.2"
+  );
+
+  // Path 1: Direct GitHub API (mirror empty)
+  const r1 = await probeSuiteUpdates({
+    currentVersion: "1.9.0",
+    mirrorRaw: "",
+    platform: "android",
+    fetchImpl: async (url) => {
+      assert.equal(url, "https://api.github.com/repos/yushu-ing/f50pro-suite/releases/latest");
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tag_name: "v2.0.0",
+          html_url: "https://github.com/yushu-ing/f50pro-suite/releases/tag/v2.0.0",
+          assets: [
+            { name: "F50Pro-Android-v2.0.0.apk", browser_download_url: "https://github.com/yushu-ing/f50pro-suite/releases/download/v2.0.0/F50Pro-Android-v2.0.0.apk" },
+          ],
+        }),
+      };
+    },
+  });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.hasUpdate, true);
+  assert.equal(r1.latestTag, "v2.0.0");
+  assert.equal(r1.pathUsed, "api");
+  assert.equal(r1.downloadUrl, "https://github.com/yushu-ing/f50pro-suite/releases/download/v2.0.0/F50Pro-Android-v2.0.0.apk");
+
+  // Path 2a: Mirror redirect URL resolution
+  const r2a = await probeSuiteUpdates({
+    currentVersion: "1.9.0",
+    mirrorRaw: "https://ghfast.top/",
+    platform: "web",
+    fetchImpl: async (url) => {
+      assert.equal(url, "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/latest");
+      return {
+        ok: true,
+        status: 200,
+        url: "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/tag/v1.9.5",
+        text: async () => "",
+      };
+    },
+  });
+  assert.equal(r2a.ok, true);
+  assert.equal(r2a.hasUpdate, true);
+  assert.equal(r2a.latestTag, "v1.9.5");
+  assert.equal(r2a.pathUsed, "mirror-latest");
+  assert.equal(r2a.downloadUrl, "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/tag/v1.9.5");
+
+  // Path 2b: Mirror HTML body extraction when final URL lacks tag
+  const r2b = await probeSuiteUpdates({
+    currentVersion: "1.9.0",
+    mirrorRaw: "https://ghfast.top/",
+    platform: "android",
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      url: "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/latest",
+      text: async () => '<html><a href="/yushu-ing/f50pro-suite/releases/tag/v1.10.2">v1.10.2</a></html>',
+    }),
+  });
+  assert.equal(r2b.ok, true);
+  assert.equal(r2b.hasUpdate, true);
+  assert.equal(r2b.latestTag, "v1.10.2");
+  assert.equal(r2b.pathUsed, "mirror-latest");
+  assert.equal(r2b.downloadUrl, "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/download/v1.10.2/F50Pro-Android-v1.10.2.apk");
+
+  // Path 3: Mirror fails (CORS/timeout) -> falls back to GitHub API but STILL wraps download URLs with mirror!
+  const calls3 = [];
+  const r3 = await probeSuiteUpdates({
+    currentVersion: "1.9.0",
+    mirrorRaw: "https://ghfast.top/",
+    platform: "android",
+    fetchImpl: async (url) => {
+      calls3.push(url);
+      if (url.startsWith("https://ghfast.top/")) throw new Error("CORS blocked");
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tag_name: "v2.1.0",
+          html_url: "https://github.com/yushu-ing/f50pro-suite/releases/tag/v2.1.0",
+          assets: [
+            { name: "F50Pro-Android-v2.1.0.apk", browser_download_url: "https://github.com/yushu-ing/f50pro-suite/releases/download/v2.1.0/F50Pro-Android-v2.1.0.apk" },
+          ],
+        }),
+      };
+    },
+  });
+  assert.equal(calls3.length, 2);
+  assert.equal(r3.ok, true);
+  assert.equal(r3.hasUpdate, true);
+  assert.equal(r3.latestTag, "v2.1.0");
+  assert.equal(r3.pathUsed, "api-fallback");
+  assert.equal(r3.downloadUrl, "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/download/v2.1.0/F50Pro-Android-v2.1.0.apk");
+  assert.equal(r3.releaseUrl, "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/tag/v2.1.0");
+
+  // Private repo / unreleased 404: quiet ok=true, no error
+  const r404 = await probeSuiteUpdates({
+    currentVersion: "1.9.0",
+    mirrorRaw: "",
+    fetchImpl: async () => ({ ok: false, status: 404 }),
+  });
+  assert.equal(r404.ok, true);
+  assert.equal(r404.reachedServer, true);
+  assert.equal(r404.hasUpdate, false);
+  assert.equal(r404.error, null);
+
+  // Pure-LAN offline (all fetches fail): graceful offline=true, never throws
+  const rOff = await probeSuiteUpdates({
+    currentVersion: "1.9.0",
+    mirrorRaw: "https://ghfast.top/",
+    fetchImpl: async () => { throw new Error("ENETUNREACH"); },
+  });
+  assert.equal(rOff.ok, false);
+  assert.equal(rOff.offline, true);
+  assert.equal(rOff.hasUpdate, false);
+  assert.equal(rOff.pathUsed, "offline");
 });

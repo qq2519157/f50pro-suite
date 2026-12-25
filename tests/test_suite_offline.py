@@ -86,14 +86,15 @@ rules:
 """
 
 
-def run_cmd(cmd, **kwargs):
-    return subprocess.run(cmd, text=True, capture_output=True, **kwargs)
+def run_cmd(cmd, timeout=30, **kwargs):
+    return subprocess.run(cmd, text=True, capture_output=True, timeout=timeout, **kwargs)
 
 
 class TestScriptsAndRubyHook(unittest.TestCase):
     def test_shell_scripts_syntax(self):
         sh_files = [
             ("sh", ROOT / "scripts" / "f50pro-net-optimize.sh"),
+            ("sh", ROOT / "scripts" / "install.sh"),
             ("bash", ROOT / "scripts" / "run-optimize-from-pc.sh"),
             ("bash", ROOT / "web" / "scripts" / "deploy-to-f50.sh"),
             ("bash", ROOT / "web" / "scripts" / "uninstall-from-f50.sh"),
@@ -101,6 +102,125 @@ class TestScriptsAndRubyHook(unittest.TestCase):
         for shell, path in sh_files:
             res = run_cmd([shell, "-n", str(path)])
             self.assertEqual(res.returncode, 0, f"{shell} -n failed for {path}: {res.stderr}")
+
+    def test_install_scripts_mirror_validation_3way_and_ascii_ps1(self):
+        install_sh = ROOT / "scripts" / "install.sh"
+
+        # 1. Piped --help execution (matches `curl ... | sh -s -- --help`)
+        sh_text = install_sh.read_text(encoding="utf-8")
+        help_res = run_cmd(["sh", "-s", "--", "--help"], input=sh_text)
+        self.assertEqual(help_res.returncode, 0, help_res.stderr)
+        self.assertIn("--mirror", help_res.stdout)
+        self.assertIn("--proxy", help_res.stdout)
+
+        # 2. Reject shell metacharacters, spaces, bare github.com, and missing option values
+        bad_invocations = [
+            ["--mirror", "https://ghfast.top/;id", "--check-only"],
+            ["--mirror", "https://ghfast.top/ bad", "--check-only"],
+            ["--mirror", "https://ghfast.top/$(id)", "--check-only"],
+            ["--mirror", "https://github.com/yushu-ing/f50pro-suite", "--check-only"],
+            ["--mirror", "notahost", "--check-only"],
+            ["--proxy", "http://127.0.0.1:7890;id", "--check-only"],
+            ["--host", "192.168.77.1;id", "--check-only"],
+            ["--mirror"],
+            ["--proxy"],
+        ]
+        for args in bad_invocations:
+            r = run_cmd(["sh", str(install_sh), *args])
+            self.assertNotEqual(r.returncode, 0, f"Expected failure for install.sh {args}, got stdout={r.stdout}")
+
+        # 3. Mock curl in PATH to test mirror normalization (BSD sed safe!) + 3-way probe in --check-only
+        with tempfile.TemporaryDirectory(prefix="f50inst_test_") as td:
+            td_path = Path(td)
+            bin_dir = td_path / "bin"
+            bin_dir.mkdir()
+            mode_file = td_path / "mode.txt"
+            curl_mock = bin_dir / "curl"
+            curl_mock.write_text(
+                f"""#!/usr/bin/env python3
+import sys
+from pathlib import Path
+args = sys.argv[1:]
+mode = Path({str(mode_file)!r}).read_text().strip()
+url = args[-1]
+out_file = None
+write_out = None
+for i, a in enumerate(args):
+    if a == "-o" and i + 1 < len(args):
+        out_file = args[i + 1]
+    elif a == "-w" and i + 1 < len(args):
+        write_out = args[i + 1]
+
+def finish(body, eff_url=url, rc=0):
+    if out_file:
+        Path(out_file).write_text(body, encoding="utf-8")
+    if write_out == "%{{url_effective}}":
+        sys.stdout.write(eff_url)
+    sys.exit(rc)
+
+if mode == "mirror_redirect":
+    if url.startswith("https://ghfast.top/https://github.com/"):
+        finish("<html>ok</html>", "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/tag/v1.9.8", 0)
+    finish("", url, 22)
+elif mode == "api_fallback":
+    if url.startswith("https://ghfast.top/"):
+        finish("", url, 22)
+    if "api.github.com" in url:
+        finish('{{"tag_name":"v2.0.1"}}', url, 0)
+    finish("", url, 22)
+elif mode == "all_404":
+    finish("", url, 22)
+""",
+                encoding="utf-8",
+            )
+            curl_mock.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}:{env['PATH']}"
+
+            # Mirror tail stripping + Path 2 redirect extraction
+            mode_file.write_text("mirror_redirect", encoding="utf-8")
+            r1 = run_cmd([
+                "sh", str(install_sh),
+                "--mirror", "ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/latest",
+                "--check-only",
+            ], env=env)
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertIn("Resolved release: v1.9.8", r1.stdout)
+            self.assertIn("https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/tag/v1.9.8", r1.stdout)
+
+            # Path 3 API metadata fallback still wraps download URL with mirror
+            mode_file.write_text("api_fallback", encoding="utf-8")
+            r2 = run_cmd([
+                "sh", str(install_sh),
+                "--mirror", "https://ghfast.top",
+                "--proxy", "http://127.0.0.1:7890",
+                "--check-only",
+            ], env=env)
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertIn("Resolved release: v2.0.1", r2.stdout)
+            self.assertIn("https://ghfast.top/https://raw.githubusercontent.com/yushu-ing/f50pro-suite/v2.0.1/web/www/", r2.stdout)
+
+            # 404 / no release falls back gracefully to main branch
+            mode_file.write_text("all_404", encoding="utf-8")
+            r3 = run_cmd(["sh", str(install_sh), "--check-only"], env=env)
+            self.assertEqual(r3.returncode, 0, r3.stderr)
+            self.assertIn("fallback ref: main", r3.stdout)
+
+        # 4. Windows PowerShell scripts MUST be 100% pure ASCII with ZERO UTF-8 BOM + TLS 1.2 + Proxy + LiteralPath
+        for ps_path in [ROOT / "scripts" / "install.ps1", ROOT / "web" / "scripts" / "deploy-to-f50.ps1"]:
+            raw = ps_path.read_bytes()
+            self.assertFalse(raw.startswith(b"\xef\xbb\xbf"), f"{ps_path} must NOT have a UTF-8 BOM")
+            non_ascii = [(i, b) for i, b in enumerate(raw) if b >= 128]
+            self.assertFalse(non_ascii, f"{ps_path} must be pure ASCII for Windows PS 5.1 CP936 compatibility; found {non_ascii[:5]}")
+            txt = raw.decode("ascii")
+            self.assertIn("Tls12", txt, f"{ps_path} missing TLS 1.2 setup")
+            self.assertIn("-LiteralPath", txt, f"{ps_path} should use -LiteralPath")
+            self.assertIn("/www/f50/.staging", txt, f"{ps_path} should stage atomically to preserve router files")
+            self.assertIn("/tmp/f50-www-prev", txt, f"{ps_path} should back up previous /www/f50 before swapping")
+
+        inst_ps = (ROOT / "scripts" / "install.ps1").read_text(encoding="ascii")
+        for sym in ["Normalize-Mirror", "Resolve-LatestVersion", "WebProxy", "Wrap-Url", "f50pro-optimize-backup"]:
+            self.assertIn(sym, inst_ps, f"scripts/install.ps1 missing {sym}")
 
     def test_optimizer_sandbox_check_apply_hook_rollback(self):
         with tempfile.TemporaryDirectory(prefix="f50opt_test_") as td:
@@ -395,6 +515,136 @@ print("SWIFT_IMPORTER_TESTS_OK")
             self.assertEqual(exe.returncode, 0, f"Swift importer test failed:\n{exe.stderr}")
             self.assertIn("SWIFT_IMPORTER_TESTS_OK", exe.stdout)
 
+    def test_ios_suite_updater_real_execution(self):
+        if not shutil.which("swiftc"):
+            self.skipTest("swiftc not available")
+        importer = ROOT / "ios" / "Sources" / "Services" / "ProxyConfigImporter.swift"
+        driver = """
+import Foundation
+
+final class MockURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let h = Self.handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        do {
+            let (resp, data) = try h(request)
+            client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+    override func stopLoading() {}
+}
+
+@main
+struct SuiteUpdaterTestRunner {
+    static func main() async {
+        // 1. Mirror normalization, tail stripping, and injection rejection
+        assert(F50SuiteUpdater.validateAndNormalizeMirror("").prefix == "")
+        assert(F50SuiteUpdater.validateAndNormalizeMirror("").error == nil)
+        assert(F50SuiteUpdater.validateAndNormalizeMirror("ghfast.top").prefix == "https://ghfast.top/")
+        assert(F50SuiteUpdater.validateAndNormalizeMirror("https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/latest").prefix == "https://ghfast.top/")
+        assert(F50SuiteUpdater.validateAndNormalizeMirror("ghfast.top/https://raw.githubusercontent.com/yushu-ing/f50pro-suite/main/scripts/install.sh").prefix == "https://ghfast.top/")
+        assert(F50SuiteUpdater.validateAndNormalizeMirror("http://127.0.0.1:8080").prefix == "http://127.0.0.1:8080/")
+
+        for bad in [
+            "https://ghfast.top/ foo",
+            "https://ghfast.top/';rm -rf /",
+            "https://ghfast.top/$(id)",
+            "https://ghfast.top/|cat",
+            "https://github.com/yushu-ing/f50pro-suite",
+            "notahost",
+        ] {
+            assert(F50SuiteUpdater.validateAndNormalizeMirror(bad).error != nil, "Should reject: \\(bad)")
+        }
+
+        // 2. SemVer matrix
+        assert(F50SuiteUpdater.isVersion("v1.9.1", newerThan: "1.9.0"))
+        assert(F50SuiteUpdater.isVersion("v1.10.0", newerThan: "1.9.0"))
+        assert(F50SuiteUpdater.isVersion("2.0", newerThan: "1.9.9"))
+        assert(!F50SuiteUpdater.isVersion("v1.9.0", newerThan: "1.9.0"))
+        assert(!F50SuiteUpdater.isVersion("1.8.9", newerThan: "1.9.0"))
+        assert(!F50SuiteUpdater.isVersion("v1.9.0-beta.1", newerThan: "1.9.0"))
+        assert(!F50SuiteUpdater.isVersion("invalid", newerThan: "1.9.0"))
+
+        // 3. Safe upgrade command generation
+        let cmdDirect = F50SuiteUpdater.buildUpgradeCommand(mirrorRaw: "", routerHost: "192.168.77.1")
+        assert(cmdDirect == "curl -fsSL 'https://raw.githubusercontent.com/yushu-ing/f50pro-suite/main/scripts/install.sh' | sh -s -- --host '192.168.77.1'")
+        let cmdMirror = F50SuiteUpdater.buildUpgradeCommand(mirrorRaw: "ghfast.top", routerHost: "192.168.77.1;id")
+        assert(cmdMirror == "curl -fsSL 'https://ghfast.top/https://raw.githubusercontent.com/yushu-ing/f50pro-suite/main/scripts/install.sh' | sh -s -- --host '192.168.77.1' --mirror 'https://ghfast.top/'")
+
+        // 4. Async 3-way checkForUpdates via MockURLProtocol
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [MockURLProtocol.self]
+        let session = URLSession(configuration: cfg)
+
+        // Path 1: direct API
+        MockURLProtocol.handler = { req in
+            let body = #"{"tag_name":"v2.0.0","html_url":"https://github.com/yushu-ing/f50pro-suite/releases/tag/v2.0.0","assets":[{"name":"F50Pro-v2.0.0.ipa","browser_download_url":"https://github.com/yushu-ing/f50pro-suite/releases/download/v2.0.0/F50Pro-v2.0.0.ipa"}]}"#.data(using: .utf8)!
+            return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, body)
+        }
+        let r1 = await F50SuiteUpdater.checkForUpdates(currentVersion: "1.9.0", mirrorRaw: "", session: session)
+        assert(r1.ok && r1.hasUpdate && r1.latestTag == "v2.0.0" && r1.pathUsed == "api")
+        assert(r1.downloadURL == "https://github.com/yushu-ing/f50pro-suite/releases/download/v2.0.0/F50Pro-v2.0.0.ipa")
+
+        // Path 2: mirror HTML body extraction
+        MockURLProtocol.handler = { req in
+            let body = #"<html><a href="/yushu-ing/f50pro-suite/releases/tag/v1.9.6">v1.9.6</a></html>"#.data(using: .utf8)!
+            return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, body)
+        }
+        let r2 = await F50SuiteUpdater.checkForUpdates(currentVersion: "1.9.0", mirrorRaw: "https://ghfast.top/", session: session)
+        assert(r2.ok && r2.hasUpdate && r2.latestTag == "v1.9.6" && r2.pathUsed == "mirror-latest")
+        assert(r2.downloadURL == "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/tag/v1.9.6")
+
+        // Path 3: mirror fails -> falls back to direct API while STILL wrapping download URL with mirror
+        MockURLProtocol.handler = { req in
+            if req.url!.absoluteString.hasPrefix("https://ghfast.top/") {
+                throw URLError(.timedOut)
+            }
+            let body = #"{"tag_name":"v2.1.0","html_url":"https://github.com/yushu-ing/f50pro-suite/releases/tag/v2.1.0","assets":[{"name":"F50Pro-v2.1.0.ipa","browser_download_url":"https://github.com/yushu-ing/f50pro-suite/releases/download/v2.1.0/F50Pro-v2.1.0.ipa"}]}"#.data(using: .utf8)!
+            return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, body)
+        }
+        let r3 = await F50SuiteUpdater.checkForUpdates(currentVersion: "1.9.0", mirrorRaw: "https://ghfast.top/", session: session)
+        assert(r3.ok && r3.hasUpdate && r3.latestTag == "v2.1.0" && r3.pathUsed == "api-fallback")
+        assert(r3.downloadURL == "https://ghfast.top/https://github.com/yushu-ing/f50pro-suite/releases/download/v2.1.0/F50Pro-v2.1.0.ipa")
+
+        // Private repo 404 -> quiet ok, no error
+        MockURLProtocol.handler = { req in
+            return (HTTPURLResponse(url: req.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        let r404 = await F50SuiteUpdater.checkForUpdates(currentVersion: "1.9.0", mirrorRaw: "", session: session)
+        assert(r404.ok && r404.reachedServer && !r404.hasUpdate && r404.error == nil)
+
+        // Offline LAN -> graceful offline=true
+        MockURLProtocol.handler = { _ in throw URLError(.notConnectedToInternet) }
+        let rOff = await F50SuiteUpdater.checkForUpdates(currentVersion: "1.9.0", mirrorRaw: "https://ghfast.top/", session: session)
+        assert(!rOff.ok && rOff.offline && !rOff.hasUpdate && rOff.pathUsed == "offline")
+
+        session.invalidateAndCancel()
+        print("SWIFT_UPDATER_TESTS_OK")
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            runner_swift = Path(td) / "SuiteUpdaterTestRunner.swift"
+            bin_out = Path(td) / "updater_test"
+            runner_swift.write_text(driver, encoding="utf-8")
+            comp = run_cmd(
+                ["swiftc", "-swift-version", "6", "-parse-as-library", str(importer), str(runner_swift), "-o", str(bin_out)],
+                timeout=60,
+            )
+            self.assertEqual(comp.returncode, 0, f"Swift updater test compile failed:\n{comp.stderr}")
+            exe = run_cmd([str(bin_out)], timeout=30)
+            self.assertEqual(exe.returncode, 0, f"Swift updater test failed:\n{exe.stderr}")
+            self.assertIn("SWIFT_UPDATER_TESTS_OK", exe.stdout)
+
 
 class TestAndroidStaticAndParity(unittest.TestCase):
     def test_manifest_and_kotlin_contracts(self):
@@ -424,11 +674,17 @@ class TestAndroidStaticAndParity(unittest.TestCase):
             self.assertIn(sym, main_kt, f"MainActivity.kt missing {sym}")
 
         proxy_kt = (ROOT / "android" / "app" / "src" / "main" / "java" / "ing" / "yushu" / "f50pro" / "LocalF50ProxyServer.kt").read_text(encoding="utf-8")
-        for sym in ["::ffff:127.", "cookieJar.remove(hostOnly)", "extractHostFromHostPort"]:
+        for sym in ["::ffff:127.", "cookieJar.remove(hostOnly)", "extractHostFromHostPort", "/__check_update__", "UpdateChecker.checkForUpdates"]:
             self.assertIn(sym, proxy_kt, f"LocalF50ProxyServer.kt missing {sym}")
+
+        updater_kt = (ROOT / "android" / "app" / "src" / "main" / "java" / "ing" / "yushu" / "f50pro" / "UpdateChecker.kt").read_text(encoding="utf-8")
+        for sym in ["validateAndNormalizeMirror", "isVersionNewer", "extractReleaseTag", "https://ghfast.top/", "api-fallback", "mirror-latest", "isLoopbackHost"]:
+            self.assertIn(sym, updater_kt, f"UpdateChecker.kt missing {sym}")
 
         bridge_kt = (ROOT / "android" / "app" / "src" / "main" / "java" / "ing" / "yushu" / "f50pro" / "F50NativeBridge.kt").read_text(encoding="utf-8")
         bridge_methods = set(re.findall(r"@JavascriptInterface\s+fun\s+(\w+)", bridge_kt))
+        for expected_fn in ["getAppVersionName", "getUpdateMirror", "setUpdateMirror"]:
+            self.assertIn(expected_fn, bridge_methods, f"F50NativeBridge.kt missing @JavascriptInterface {expected_fn}")
         js_calls = set()
         for js_name in ["android-pre.js", "android-post.js"]:
             js_txt = (ROOT / "android" / "app" / "src" / "main" / "assets" / "web" / js_name).read_text(encoding="utf-8")

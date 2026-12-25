@@ -4,6 +4,28 @@
 
 <!-- journal:entries -->
 
+## [2026-12-24 19:05] 接入 Magpie 风格三端统一自动更新系统与镜像加速一键部署脚本 (`feat` · `v1.9.0`)
+
+- **更新内容**：
+  1. **三端同口径 Magpie 风格自动更新核心**：统一实现加速镜像配置与本地持久化（直连 GitHub / 国内预设 `https://ghfast.top/` / 自定义镜像）、严格防空格与 Shell 注入校验、自动剥离误粘的 `github.com`/`raw.githubusercontent.com` 后缀、严格 SemVer 对比，以及 3 路容错 `releases/latest` 探测（① 直连 GitHub API；② 镜像兼容 `github.com/<repo>/releases/latest` 重定向 URL 与 64 KB HTML 正文提取；③ 元数据兜底回退直连 API 但仍保留镜像前缀包裹下载链接）；优雅兼容纯局域网直连 F50 Pro 离线环境与私有仓/未发布 Release 的 404 状态，零报错不卡顿。
+  2. **三端 UI 与原生更新检测器接入**：
+     - **Web 端（逐字节同步至 Android 内置 `assets/web/`）**：设置区新增「软件更新与加速镜像」卡片（显示 `v1.9.0`、镜像输入框与直连/ghfast 预设按钮、检查更新、发现新版绿点与横幅、前往加速下载、复制一键升级部署命令），并在底部「设置」Tab 图标挂微弱绿点提示与启动低频（6 小时节流）静默检查。
+     - **Android 端（Kotlin）**：新增原生 [UpdateChecker.kt](android/app/src/main/java/ing/yushu/f50pro/UpdateChecker.kt) 与回环服务 `POST /__check_update__` 接口（彻底绕过 WebView CORS），通过 `F50NativeBridge` 持久化镜像与读取版本，并向网页卡片注入「镜像下载 APK」与「复制 APK 链接」入口；版本号同步升至 `1.9.0` (`versionCode=190`)。
+     - **iOS 端（Swift 6 / Liquid Glass）**：在 [ProxyConfigImporter.swift](ios/Sources/Services/ProxyConfigImporter.swift) 新增纯 `Foundation` `Sendable` 的 `F50SuiteUpdater`，在 `F50Store` 接入 `UserDefaults` 持久化与启动低频静默检查，并在「系统」Tab 与「扩展与固件中心」嵌入原生液态玻璃 `SuiteUpdateCardView`（提供镜像打开 Release / IPA、复制下载链接、TestFlight/侧载升级说明与一键复制路由升级命令）以及顶栏/底栏绿点徽标；版本号同步升至 `1.9.0` (`CURRENT_PROJECT_VERSION=9`)。
+  3. **部署与一键升级脚本加固（`scripts/` + `web/scripts/`）**：新增跨平台 POSIX [scripts/install.sh](scripts/install.sh) 与纯 ASCII 无 BOM 的 PowerShell 5.1+ [scripts/install.ps1](scripts/install.ps1)，并升级 [web/scripts/deploy-to-f50.sh](web/scripts/deploy-to-f50.sh) 与 [web/scripts/deploy-to-f50.ps1](web/scripts/deploy-to-f50.ps1)（全量转为纯 ASCII 无 BOM + 显式开启 TLS 1.2 + `-Proxy` 透传至 `HttpWebRequest` + `-LiteralPath`），补齐 `--mirror` / `--proxy` / `--version` / `--from-release` 加速拉取最新 Release 能力，上传采用 `/www/f50/.staging` 原子切换并自动备份旧版至 `/tmp/f50-www-prev`，严格保留原版 LuCI (`/www/index.html`) 与 `/root/f50pro-optimize-backup`。
+- **修改内容**：
+  - Web 与资产同步：[web/www/index.html](web/www/index.html), [android/app/src/main/assets/web/index.html](android/app/src/main/assets/web/index.html)
+  - 脚本：[scripts/install.sh](scripts/install.sh), [scripts/install.ps1](scripts/install.ps1), [web/scripts/deploy-to-f50.sh](web/scripts/deploy-to-f50.sh), [web/scripts/deploy-to-f50.ps1](web/scripts/deploy-to-f50.ps1)
+  - Android 端：[UpdateChecker.kt](android/app/src/main/java/ing/yushu/f50pro/UpdateChecker.kt), [LocalF50ProxyServer.kt](android/app/src/main/java/ing/yushu/f50pro/LocalF50ProxyServer.kt), [F50NativeBridge.kt](android/app/src/main/java/ing/yushu/f50pro/F50NativeBridge.kt), [android-post.js](android/app/src/main/assets/web/android-post.js), [build.gradle.kts](android/app/build.gradle.kts)
+  - iOS 端：[ProxyConfigImporter.swift](ios/Sources/Services/ProxyConfigImporter.swift), [F50Store.swift](ios/Sources/State/F50Store.swift), [LiquidGlassKit.swift](ios/Sources/DesignSystem/LiquidGlassKit.swift), [RootView.swift](ios/Sources/Views/RootView.swift), [ProTabsView.swift](ios/Sources/Views/ProTabsView.swift), [DiagnosticsAndAddonsSheets.swift](ios/Sources/Views/DiagnosticsAndAddonsSheets.swift), [project.pbxproj](ios/F50Pro.xcodeproj/project.pbxproj)
+  - 离线测试：[tests/test_web_and_bridge.mjs](tests/test_web_and_bridge.mjs), [tests/test_suite_offline.py](tests/test_suite_offline.py)
+- **原因与踩坑**：
+  - macOS BSD `sed` 不支持 GNU 的 `I` 忽略大小写标志，`scripts/install.sh` 的镜像后缀剥离改用 POSIX 便携字符类 `[Hh][Tt][Tt][Pp]` 确保 BSD/GNU/BusyBox 三端行为一致。
+  - 原有 `web/scripts/deploy-to-f50.ps1` 含 UTF-8 BOM 与中文字符，在中文 Windows PowerShell 5.1（CP936/GBK）环境下易出现编码解析异常，本次统一转为 100% 纯 ASCII 无 BOM 并纳入单测门禁。
+  - Swift 6 离线异步单测中，顶层 `main.swift` 默认带 `@MainActor` 隔离，若在顶层直接 `Task { ... sema.signal() }; sema.wait()` 会造成主线程与 `@MainActor` 死锁；改用 `@main struct SuiteUpdaterTestRunner { static func main() async }` + `-parse-as-library` 并为 `run_cmd` 增加 `timeout=30` 防挂死保护后稳定 6.8 秒全绿通过。
+- **涉及文件**：`web/`, `scripts/`, `android/`, `ios/`, `tests/`, `CHANGELOG.md`
+- **验证方式**：`node --test tests/test_web_and_bridge.mjs`（10/10 通过，覆盖镜像校验/后缀剥离/注入拦截、SemVer、3 路容错回退、404/离线兜底、一键升级命令、Web↔Android 资产一致与 `/__check_update__` 桥接）；`python3 tests/test_suite_offline.py`（10/10 通过，覆盖 `install.sh` 管道 `--help`/注入拦截/模拟 `curl` 3 路探测、`install.ps1` & `deploy-to-f50.ps1` 纯 ASCII 无 BOM 与 TLS 1.2 门禁、`swiftc -parse -swift-version 6` 全部 14 个 Swift 文件、`F50SuiteUpdater` 真实 Swift 6 异步 `MockURLProtocol` 3 路实跑、`ProxyConfigImporter` 实跑、Android Kotlin 契约与 `@JavascriptInterface` 对齐、零凭据泄露扫描）
+
 ## [2026-12-24 18:31] 三端功能协议对齐、5G 实战防坑一键自愈与多端响应式全适配 (`feat` · `v1.8.0`)
 
 - **更新内容**：

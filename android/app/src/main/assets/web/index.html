@@ -498,9 +498,23 @@ body.modal-open { overflow: hidden; }
   background: var(--tabbar-bg); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
   border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(16, 23, 37, 0.045);
 }
-.tab-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 48px; border-radius: 12px; border: none; background: transparent; color: var(--text-2); font-size: 10.5px; font-weight: 600; cursor: pointer; transition: color 0.16s ease; }
+.tab-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 48px; border-radius: 12px; border: none; background: transparent; color: var(--text-2); font-size: 10.5px; font-weight: 600; cursor: pointer; transition: color 0.16s ease; }
 .tab-btn svg { width: 19px; height: 19px; }
 .tab-btn.active { color: var(--accent); }
+.tab-badge-dot { position: absolute; top: 6px; right: calc(50% - 17px); width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--tabbar-bg), 0 0 8px rgba(6, 187, 136, 0.72); pointer-events: none; }
+
+/* Software Update & Mirror Card */
+.upd-ver-pill { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--well); border: 1px solid var(--line); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.upd-new-banner { padding: 11px 12px; border-radius: 14px; background: rgba(6, 187, 136, 0.12); border: 1px solid rgba(6, 187, 136, 0.34); margin-bottom: 11px; }
+.upd-new-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--green); margin-bottom: 4px; }
+.upd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(6, 187, 136, 0.65); flex-shrink: 0; }
+.upd-preset-row { display: flex; flex-wrap: wrap; gap: 7px; margin: 7px 0 11px; }
+.upd-preset-btn { padding: 5px 11px; min-height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--well); color: var(--text-1); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.16s ease; }
+.upd-preset-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.upd-status { margin-top: 9px; font-size: 11.5px; line-height: 1.5; color: var(--text-2); word-break: break-word; }
+.upd-status.ok { color: var(--green); }
+.upd-status.warn { color: var(--amber); }
+.upd-status.err { color: var(--red); }
 
 /* Tab Panels */
 .tab-panel { display: none; }
@@ -1129,6 +1143,43 @@ body.modal-open { overflow: hidden; }
           <div id="addons-list"></div>
         </div>
 
+        <div class="card surface" id="card-suite-update">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              软件更新与加速镜像
+            </div>
+            <span class="upd-ver-pill mono" id="upd-cur-ver">v1.9.0</span>
+          </div>
+
+          <div class="upd-new-banner hidden" id="upd-new-banner">
+            <div class="upd-new-head">
+              <span class="upd-dot" aria-hidden="true"></span>
+              <span id="upd-new-title">发现新版本</span>
+            </div>
+            <div class="muted" id="upd-new-sub" style="margin-bottom:9px;">支持通过当前镜像前缀加速获取新版控制台或客户端</div>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-primary" id="btn-upd-download" type="button" style="flex:1;">前往加速下载</button>
+              <button class="btn btn-sm" id="btn-upd-copy-banner" type="button" style="flex:1;">复制升级命令</button>
+            </div>
+          </div>
+
+          <div class="field-group" style="margin-bottom:4px;">
+            <label class="field-lbl" for="inp-upd-mirror">GitHub 加速镜像前缀（留空直连，支持自动清理粘贴后缀）</label>
+            <input class="input mono" id="inp-upd-mirror" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空直连 GitHub，国内推荐 https://ghfast.top/" />
+          </div>
+          <div class="upd-preset-row">
+            <button class="upd-preset-btn" id="btn-upd-preset-direct" data-upd-mirror="" type="button">直连 GitHub</button>
+            <button class="upd-preset-btn" id="btn-upd-preset-ghfast" data-upd-mirror="https://ghfast.top/" type="button">国内加速 ghfast.top</button>
+          </div>
+
+          <div class="btn-row" id="upd-action-row">
+            <button class="btn btn-primary" id="btn-upd-check" type="button" style="flex:1;">检查更新</button>
+            <button class="btn" id="btn-upd-copy-cmd" type="button" style="flex:1;">复制一键升级命令</button>
+          </div>
+          <div class="upd-status" id="upd-status-msg">支持 3 路容错探测；纯局域网无外网环境静默跳过，不会卡顿或弹窗打扰。</div>
+        </div>
+
         <div class="card surface">
           <div class="card-head">
             <div class="card-title">
@@ -1178,6 +1229,7 @@ body.modal-open { overflow: hidden; }
         <span>网络与卡</span>
       </button>
       <button class="tab-btn" data-tab="device" type="button">
+        <span class="tab-badge-dot hidden" id="tab-device-dot" aria-label="发现新版本"></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>设置</span>
       </button>
@@ -1503,6 +1555,10 @@ const TEST_TARGETS = [
 ];
 const STORE_KEY = "f50pro_web_prefs_v4";
 const OPT_BACKUP_KEY = "f50pro_net_opt_backup_v1";
+const SUITE_VERSION = "1.9.0";
+const GITHUB_REPO = "yushu-ing/f50pro-suite";
+const UPDATE_PRESET_MIRROR = "https://ghfast.top/";
+const UPDATE_SILENT_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const OPENCLASH_HOOK_PATH = "/etc/openclash/custom/openclash_custom_overwrite.sh";
 const OPENCLASH_CHANGE_MARKER = "/tmp/openclash.change";
 
@@ -1767,6 +1823,18 @@ const app = {
   activeTab: "overview",
   netSubTab: "wan",
   theme: "auto",
+  updateMirror: "",
+  lastUpdateCheckTs: 0,
+  updateState: {
+    checking: false,
+    checked: false,
+    hasUpdate: false,
+    latestTag: "",
+    downloadUrl: "",
+    releaseUrl: "",
+    statusText: "",
+    statusKind: "muted",
+  },
   ledPickWifi: "cyan",
   ledPickNet: "purple",
   ledPickEff: "solid",
@@ -1790,6 +1858,8 @@ function loadPrefs() {
     if (typeof p.sid === "string" && p.sid) app.sid = p.sid;
     if (p.rememberPass && typeof p.password === "string") { app.rememberPass = true; app.password = p.password; }
     if (["light","dark","auto"].includes(p.theme)) app.theme = p.theme;
+    if (typeof p.updateMirror === "string") app.updateMirror = p.updateMirror;
+    if (typeof p.lastUpdateCheckTs === "number" && isFinite(p.lastUpdateCheckTs)) app.lastUpdateCheckTs = p.lastUpdateCheckTs;
   } catch (_) {}
 }
 
@@ -1799,8 +1869,463 @@ function savePrefs() {
       host: app.host, username: app.username, sid: app.sid,
       rememberPass: app.rememberPass, password: app.rememberPass ? app.password : "",
       theme: app.theme,
+      updateMirror: app.updateMirror,
+      lastUpdateCheckTs: app.lastUpdateCheckTs,
     }));
   } catch (_) {}
+}
+
+/* ---------- Magpie-Style Auto-Updater (Mirror Validation + SemVer + 3-Way Fault-Tolerant Probe) ---------- */
+function validateAndNormalizeMirror(raw) {
+  let s = String(raw ?? "").trim();
+  if (!s) return { prefix: "", error: null };
+  if (/[\s'"`$;|&<>\\]/.test(s)) {
+    return { prefix: "", error: "镜像地址不能包含空格或 Shell 特殊字符（如 ; | & $ ` 引号）" };
+  }
+  if (!/^https?:\/\//i.test(s)) {
+    s = "https://" + s;
+  }
+  const lower = s.toLowerCase();
+  const tails = [
+    "https://github.com",
+    "http://github.com",
+    "https://raw.githubusercontent.com",
+    "http://raw.githubusercontent.com",
+  ];
+  for (const tail of tails) {
+    const idx = lower.indexOf(tail);
+    if (idx > 0) {
+      s = s.slice(0, idx);
+      break;
+    }
+  }
+  if (!s.endsWith("/")) s += "/";
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "http:" && u.protocol !== "https:") {
+      return { prefix: "", error: "镜像前缀仅支持 http:// 或 https://" };
+    }
+    const host = (u.hostname || "").toLowerCase();
+    if (!host || (!host.includes(".") && host !== "localhost" && !host.includes(":"))) {
+      return { prefix: "", error: "镜像前缀格式无效，示例：https://ghfast.top/" };
+    }
+    if (host === "github.com" || host === "raw.githubusercontent.com") {
+      return { prefix: "", error: "直连 GitHub 请直接留空，无需填写 github.com" };
+    }
+    return { prefix: s, error: null };
+  } catch (_) {
+    return { prefix: "", error: "镜像前缀格式无效，示例：https://ghfast.top/" };
+  }
+}
+
+function wrapGitHubUrl(url, mirrorPrefix) {
+  const cleanUrl = String(url || "").trim();
+  const prefix = String(mirrorPrefix || "").trim();
+  if (!prefix) return cleanUrl;
+  if (/^https:\/\/(?:github\.com|raw\.githubusercontent\.com)\//i.test(cleanUrl)) {
+    return prefix + cleanUrl;
+  }
+  return cleanUrl;
+}
+
+function extractReleaseTagFromText(text) {
+  const m = String(text || "").match(/\/releases\/tag\/([A-Za-z0-9._-]+)/);
+  return m ? m[1] : null;
+}
+
+function parseSemVerTuple(ver) {
+  let s = String(ver ?? "").trim();
+  if (!s) return null;
+  if (s.startsWith("v") || s.startsWith("V")) s = s.slice(1);
+  s = s.split("-")[0].split("+")[0].trim();
+  if (!s) return null;
+  const parts = s.split(".");
+  if (!parts.length) return null;
+  const nums = [];
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    nums.push(Number(p));
+  }
+  return nums;
+}
+
+function isVersionNewer(candidate, current) {
+  const ca = parseSemVerTuple(candidate);
+  const cu = parseSemVerTuple(current);
+  if (!ca || !cu) return false;
+  const n = Math.max(ca.length, cu.length);
+  for (let i = 0; i < n; i++) {
+    const a = i < ca.length ? ca[i] : 0;
+    const b = i < cu.length ? cu[i] : 0;
+    if (a !== b) return a > b;
+  }
+  return false;
+}
+
+function sanitizeShellHost(host) {
+  const raw = String(host || "").trim();
+  if (!raw || !/^[A-Za-z0-9.:\[\]-]{1,128}$/.test(raw)) return "192.168.77.1";
+  return raw;
+}
+
+function buildUpgradeCommand(mirrorRaw, host, shellKind = "posix") {
+  const v = validateAndNormalizeMirror(mirrorRaw);
+  const mirrorPrefix = v.error ? "" : v.prefix;
+  const safeHost = sanitizeShellHost(host);
+  if (shellKind === "powershell") {
+    const psScript = wrapGitHubUrl(`https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/install.ps1`, mirrorPrefix);
+    const args = [`-RouterHost '${safeHost}'`];
+    if (mirrorPrefix) args.push(`-Mirror '${mirrorPrefix}'`);
+    return `[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((irm '${psScript}'))) ${args.join(" ")}`;
+  }
+  const shScript = wrapGitHubUrl(`https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/install.sh`, mirrorPrefix);
+  const args = [`--host '${safeHost}'`];
+  if (mirrorPrefix) args.push(`--mirror '${mirrorPrefix}'`);
+  return `curl -fsSL '${shScript}' | sh -s -- ${args.join(" ")}`;
+}
+
+function pickReleaseDownloadUrl(releaseJson, platform, mirrorPrefix) {
+  const tag = String((releaseJson && releaseJson.tag_name) || "").trim();
+  const rawPage = String((releaseJson && releaseJson.html_url) || "").trim()
+    || (tag ? `https://github.com/${GITHUB_REPO}/releases/tag/${tag}` : `https://github.com/${GITHUB_REPO}/releases/latest`);
+  const assets = Array.isArray(releaseJson && releaseJson.assets) ? releaseJson.assets : [];
+  let assetUrl = "";
+  if (platform === "android") {
+    const apk = assets.find((a) => typeof a.browser_download_url === "string" && /\.apk$/i.test(a.name || a.browser_download_url));
+    if (apk) assetUrl = apk.browser_download_url;
+  } else if (platform === "ios") {
+    const ipa = assets.find((a) => typeof a.browser_download_url === "string" && /\.ipa$/i.test(a.name || a.browser_download_url));
+    if (ipa) assetUrl = ipa.browser_download_url;
+  } else {
+    const webPkg = assets.find((a) => typeof a.browser_download_url === "string" && /(?:web|f50pro-web).*\.(?:tar\.gz|tgz|zip)$/i.test(a.name || ""));
+    if (webPkg) assetUrl = webPkg.browser_download_url;
+  }
+  const releaseUrl = wrapGitHubUrl(rawPage, mirrorPrefix);
+  const downloadUrl = wrapGitHubUrl(assetUrl || rawPage, mirrorPrefix);
+  return { downloadUrl, releaseUrl };
+}
+
+async function fetchWithTimeout(fetchImpl, url, opts = {}, timeoutMs = 7000) {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await fetchImpl(url, Object.assign({}, opts, ctrl ? { signal: ctrl.signal } : {}));
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function probeSuiteUpdates(options = {}) {
+  const currentVersion = String(options.currentVersion || SUITE_VERSION).trim();
+  const platform = String(options.platform || "web").toLowerCase();
+  const fetchImpl = options.fetchImpl || fetch;
+  const timeoutMs = Number(options.timeoutMs || 7000);
+
+  const normalized = validateAndNormalizeMirror(options.mirrorRaw ?? "");
+  if (normalized.error) {
+    return {
+      ok: false, reachedServer: false, offline: false, hasUpdate: false,
+      currentVersion, latestTag: "", downloadUrl: "", releaseUrl: "",
+      mirrorPrefix: "", error: normalized.error, pathUsed: "validation",
+    };
+  }
+  const mirrorPrefix = normalized.prefix;
+  const apiUrl = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+  let latestTag = "";
+  let downloadUrl = "";
+  let releaseUrl = "";
+  let reachedServer = false;
+  let pathUsed = "";
+
+  // Path 1: Direct GitHub API (only when no mirror configured)
+  if (!mirrorPrefix) {
+    try {
+      const resp = await fetchWithTimeout(fetchImpl, apiUrl, {
+        headers: { Accept: "application/vnd.github+json" },
+      }, timeoutMs);
+      if (resp.status === 404) {
+        reachedServer = true;
+        pathUsed = "api-404";
+      } else if (resp.ok) {
+        reachedServer = true;
+        const json = await resp.json();
+        if (json && typeof json.tag_name === "string" && json.tag_name.trim()) {
+          latestTag = json.tag_name.trim();
+          const picked = pickReleaseDownloadUrl(json, platform, "");
+          downloadUrl = picked.downloadUrl;
+          releaseUrl = picked.releaseUrl;
+          pathUsed = "api";
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Path 2: Mirror-compatible releases/latest redirect URL + 64KB HTML body tag extraction
+  if (!latestTag && !reachedServer) {
+    try {
+      const latestPage = `${mirrorPrefix}https://github.com/${GITHUB_REPO}/releases/latest`;
+      const resp = await fetchWithTimeout(fetchImpl, latestPage, {
+        redirect: "follow",
+        headers: { Accept: "text/html,application/xhtml+xml" },
+      }, timeoutMs);
+      if (resp.status === 404) {
+        reachedServer = true;
+        pathUsed = "mirror-404";
+      } else if (resp.status >= 200 && resp.status < 400) {
+        reachedServer = true;
+        let tag = extractReleaseTagFromText(resp.url || "");
+        if (!tag && resp.headers && typeof resp.headers.get === "function") {
+          tag = extractReleaseTagFromText(resp.headers.get("location") || "");
+        }
+        if (!tag) {
+          const text = String(await resp.text() || "").slice(0, 65536);
+          tag = extractReleaseTagFromText(text);
+        }
+        if (tag) {
+          latestTag = tag;
+          releaseUrl = wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${tag}`, mirrorPrefix);
+          downloadUrl = platform === "android"
+            ? wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/download/${tag}/F50Pro-Android-${tag}.apk`, mirrorPrefix)
+            : releaseUrl;
+          pathUsed = "mirror-latest";
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Path 3: Metadata fallback to direct GitHub API when mirror failed to resolve tag (still wraps download with mirror!)
+  if (!latestTag && mirrorPrefix) {
+    try {
+      const resp = await fetchWithTimeout(fetchImpl, apiUrl, {
+        headers: { Accept: "application/vnd.github+json" },
+      }, Math.min(timeoutMs, 6000));
+      if (resp.status === 404) {
+        reachedServer = true;
+        pathUsed = "api-fallback-404";
+      } else if (resp.ok) {
+        reachedServer = true;
+        const json = await resp.json();
+        if (json && typeof json.tag_name === "string" && json.tag_name.trim()) {
+          latestTag = json.tag_name.trim();
+          const picked = pickReleaseDownloadUrl(json, platform, mirrorPrefix);
+          downloadUrl = picked.downloadUrl;
+          releaseUrl = picked.releaseUrl;
+          pathUsed = "api-fallback";
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (!latestTag) {
+    if (reachedServer) {
+      return {
+        ok: true, reachedServer: true, offline: false, hasUpdate: false,
+        currentVersion, latestTag: "", downloadUrl: "",
+        releaseUrl: wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases`, mirrorPrefix),
+        mirrorPrefix, error: null, pathUsed: pathUsed || "no-release",
+      };
+    }
+    return {
+      ok: false, reachedServer: false, offline: true, hasUpdate: false,
+      currentVersion, latestTag: "", downloadUrl: "",
+      releaseUrl: wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases`, mirrorPrefix),
+      mirrorPrefix,
+      error: "当前无外网连接（如纯局域网直连 F50 Pro）或镜像响应超时",
+      pathUsed: "offline",
+    };
+  }
+
+  const hasUpdate = isVersionNewer(latestTag, currentVersion);
+  return {
+    ok: true,
+    reachedServer: true,
+    offline: false,
+    hasUpdate,
+    currentVersion,
+    latestTag,
+    downloadUrl: downloadUrl || wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${latestTag}`, mirrorPrefix),
+    releaseUrl: releaseUrl || wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${latestTag}`, mirrorPrefix),
+    mirrorPrefix,
+    error: null,
+    pathUsed,
+  };
+}
+
+function getEffectiveAppVersion() {
+  try {
+    if (window.F50Native && typeof window.F50Native.getAppVersionName === "function") {
+      const v = String(window.F50Native.getAppVersionName() || "").trim();
+      if (v) return v;
+    }
+  } catch (_) {}
+  return SUITE_VERSION;
+}
+
+function renderUpdateCard() {
+  const verEl = $("upd-cur-ver");
+  if (verEl) verEl.textContent = `v${getEffectiveAppVersion().replace(/^v/i, "")}`;
+  const inp = $("inp-upd-mirror");
+  if (inp && document.activeElement !== inp) inp.value = app.updateMirror || "";
+
+  const normalized = validateAndNormalizeMirror(app.updateMirror);
+  const curPrefix = normalized.error ? null : normalized.prefix;
+  const directBtn = $("btn-upd-preset-direct");
+  const ghfastBtn = $("btn-upd-preset-ghfast");
+  if (directBtn) directBtn.classList.toggle("active", curPrefix === "");
+  if (ghfastBtn) ghfastBtn.classList.toggle("active", curPrefix === UPDATE_PRESET_MIRROR);
+
+  const st = app.updateState;
+  const checkBtn = $("btn-upd-check");
+  if (checkBtn) {
+    checkBtn.disabled = !!st.checking;
+    checkBtn.textContent = st.checking ? "检查中..." : "检查更新";
+  }
+
+  const dot = $("tab-device-dot");
+  if (dot) dot.classList.toggle("hidden", !st.hasUpdate);
+
+  const banner = $("upd-new-banner");
+  if (banner) {
+    banner.classList.toggle("hidden", !st.hasUpdate);
+    if (st.hasUpdate) {
+      const tag = st.latestTag.startsWith("v") ? st.latestTag : `v${st.latestTag}`;
+      const titleEl = $("upd-new-title");
+      if (titleEl) titleEl.textContent = `发现新版本 ${tag}`;
+      const subEl = $("upd-new-sub");
+      if (subEl) {
+        subEl.textContent = curPrefix
+          ? `已启用镜像 ${curPrefix} 加速下载与升级命令`
+          : "当前为直连 GitHub；若国内访问偏慢可点下方 ghfast.top 一键加速";
+      }
+    }
+  }
+
+  const msgEl = $("upd-status-msg");
+  if (msgEl && st.statusText) {
+    msgEl.textContent = st.statusText;
+    msgEl.className = `upd-status ${st.statusKind || ""}`.trim();
+  }
+}
+
+function applyUpdateMirrorInput(raw, { quiet = false } = {}) {
+  const v = validateAndNormalizeMirror(raw);
+  if (v.error) {
+    app.updateState.statusText = v.error;
+    app.updateState.statusKind = "err";
+    renderUpdateCard();
+    if (!quiet) showToast(v.error, "err");
+    return null;
+  }
+  app.updateMirror = v.prefix;
+  savePrefs();
+  try {
+    if (window.F50Native && typeof window.F50Native.setUpdateMirror === "function") {
+      window.F50Native.setUpdateMirror(v.prefix);
+    }
+  } catch (_) {}
+  if (app.updateState.hasUpdate && app.updateState.latestTag) {
+    const tag = app.updateState.latestTag;
+    const isAndroid = !!window.__f50IsAndroidApp;
+    app.updateState.releaseUrl = wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${tag}`, v.prefix);
+    app.updateState.downloadUrl = isAndroid
+      ? wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/download/${tag}/F50Pro-Android-${tag}.apk`, v.prefix)
+      : app.updateState.releaseUrl;
+  }
+  renderUpdateCard();
+  return v.prefix;
+}
+
+async function checkSuiteUpdates(silent = false) {
+  if (app.updateState.checking) return;
+  const inp = $("inp-upd-mirror");
+  const rawMirror = inp ? inp.value : app.updateMirror;
+  const validated = applyUpdateMirrorInput(rawMirror, { quiet: silent });
+  if (validated === null) return;
+
+  app.updateState.checking = true;
+  if (!silent) {
+    app.updateState.statusText = validated ? `正在通过 ${validated} 探测最新版本...` : "正在直连 GitHub 检查最新版本...";
+    app.updateState.statusKind = "muted";
+  }
+  renderUpdateCard();
+
+  try {
+    const currentVersion = getEffectiveAppVersion();
+    let res;
+    if (typeof window.__f50NativeCheckUpdate === "function") {
+      res = await window.__f50NativeCheckUpdate(validated, currentVersion);
+    } else {
+      res = await probeSuiteUpdates({
+        currentVersion,
+        mirrorRaw: validated,
+        platform: window.__f50IsAndroidApp ? "android" : "web",
+      });
+    }
+    app.updateState.checked = true;
+    if (res && res.reachedServer) {
+      app.lastUpdateCheckTs = Date.now();
+      savePrefs();
+    }
+    if (res && res.hasUpdate && res.latestTag) {
+      app.updateState.hasUpdate = true;
+      app.updateState.latestTag = res.latestTag;
+      app.updateState.downloadUrl = res.downloadUrl || res.releaseUrl || "";
+      app.updateState.releaseUrl = res.releaseUrl || res.downloadUrl || "";
+      app.updateState.statusText = `检测到新版本 ${res.latestTag}（当前 v${currentVersion.replace(/^v/i, "")}）`;
+      app.updateState.statusKind = "ok";
+      if (!silent) showToast(`发现新版本 ${res.latestTag}`, "ok");
+    } else if (res && res.ok) {
+      app.updateState.hasUpdate = false;
+      app.updateState.latestTag = res.latestTag || "";
+      app.updateState.downloadUrl = res.downloadUrl || "";
+      app.updateState.releaseUrl = res.releaseUrl || "";
+      const tagLabel = res.latestTag ? `（线上 ${res.latestTag}）` : "（暂未发布新 Release）";
+      app.updateState.statusText = `当前已是最新版本 v${currentVersion.replace(/^v/i, "")}${tagLabel}`;
+      app.updateState.statusKind = "ok";
+      if (!silent) showToast("当前已是最新版本", "ok");
+    } else {
+      app.updateState.hasUpdate = false;
+      if (!silent) {
+        app.updateState.statusText = (res && res.error)
+          ? `${res.error}。连入外网后重试，或点击上方「国内加速 ghfast.top」预设。`
+          : "暂时无法访问更新源，请确认外网连通或填写国内加速镜像。";
+        app.updateState.statusKind = "warn";
+      }
+    }
+  } catch (_) {
+    if (!silent) {
+      app.updateState.statusText = "暂时无法访问更新源（纯局域网直连路由器时属正常现象）。";
+      app.updateState.statusKind = "warn";
+    }
+  } finally {
+    app.updateState.checking = false;
+    renderUpdateCard();
+  }
+}
+
+function openSuiteUpdateDownload() {
+  const st = app.updateState;
+  const normalized = validateAndNormalizeMirror(app.updateMirror);
+  const prefix = normalized.error ? "" : normalized.prefix;
+  const fallback = st.latestTag
+    ? wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${st.latestTag}`, prefix)
+    : wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/latest`, prefix);
+  const target = st.downloadUrl || st.releaseUrl || fallback;
+  try {
+    if (window.F50Native && typeof window.F50Native.openExternalUrl === "function") {
+      window.F50Native.openExternalUrl(target);
+      return;
+    }
+  } catch (_) {}
+  window.open(target, "_blank", "noopener");
+}
+
+function copySuiteUpgradeCommand() {
+  const inp = $("inp-upd-mirror");
+  const validated = applyUpdateMirrorInput(inp ? inp.value : app.updateMirror, { quiet: false });
+  if (validated === null) return;
+  const cmd = buildUpgradeCommand(validated, app.host || "192.168.77.1", "posix");
+  copyText(cmd, "已复制一键升级部署命令（终端粘贴执行）");
 }
 
 function applyTheme() {
@@ -4039,7 +4564,7 @@ function bindEvents() {
   });
 
   $("btn-export-pref").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), host: app.host, username: app.username, theme: app.theme, note: "已自动脱敏不含密码与会话令牌" }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), host: app.host, username: app.username, theme: app.theme, updateMirror: app.updateMirror, note: "已自动脱敏不含密码与会话令牌" }, null, 2)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "f50pro-web-prefs.json"; a.click(); URL.revokeObjectURL(a.href);
     showToast("偏好配置已导出（已自动脱敏）", "ok");
   });
@@ -4051,10 +4576,36 @@ function bindEvents() {
       if (typeof d.host === "string") app.host = d.host;
       if (typeof d.username === "string" && d.username) app.username = d.username;
       if (["light","dark","auto"].includes(d.theme)) app.theme = d.theme;
-      savePrefs(); applyTheme(); showToast("偏好配置导入成功", "ok");
+      if (typeof d.updateMirror === "string") {
+        const vm = validateAndNormalizeMirror(d.updateMirror);
+        if (!vm.error) app.updateMirror = vm.prefix;
+      }
+      savePrefs(); applyTheme(); renderUpdateCard(); showToast("偏好配置导入成功", "ok");
     } catch (_) { showToast("JSON 格式无效", "err"); }
     e.target.value = "";
   });
+
+  const updMirrorInp = $("inp-upd-mirror");
+  if (updMirrorInp) {
+    updMirrorInp.addEventListener("change", () => { applyUpdateMirrorInput(updMirrorInp.value, { quiet: false }); });
+  }
+  [$("btn-upd-preset-direct"), $("btn-upd-preset-ghfast")].forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      const preset = btn.dataset.updMirror || "";
+      if (updMirrorInp) updMirrorInp.value = preset;
+      const ok = applyUpdateMirrorInput(preset, { quiet: false });
+      if (ok !== null) showToast(preset ? `已切换国内加速镜像：${preset}` : "已切换为直连 GitHub", "ok");
+    });
+  });
+  const btnUpdCheck = $("btn-upd-check");
+  if (btnUpdCheck) btnUpdCheck.addEventListener("click", () => checkSuiteUpdates(false));
+  const btnUpdCopy = $("btn-upd-copy-cmd");
+  if (btnUpdCopy) btnUpdCopy.addEventListener("click", copySuiteUpgradeCommand);
+  const btnUpdCopyBanner = $("btn-upd-copy-banner");
+  if (btnUpdCopyBanner) btnUpdCopyBanner.addEventListener("click", copySuiteUpgradeCommand);
+  const btnUpdDownload = $("btn-upd-download");
+  if (btnUpdDownload) btnUpdDownload.addEventListener("click", openSuiteUpdateDownload);
 
   $("btn-open-luci").addEventListener("click", () => window.open(`${luciOrigin()}/`, "_blank"));
   $("btn-toggle-ap-pass").addEventListener("click", () => {
@@ -4070,6 +4621,9 @@ function bindEvents() {
 
 /* ---------- Expose Pure Helpers for Bridge & Offline Tests ---------- */
 window.__f50Core = {
+  SUITE_VERSION,
+  GITHUB_REPO,
+  UPDATE_PRESET_MIRROR,
   isBogusProxyServer,
   isInfoBannerNode,
   shouldSuggestExternalSim,
@@ -4085,6 +4639,15 @@ window.__f50Core = {
   selectFastestNode,
   extractOTP,
   sanitizeYamlFilename,
+  validateAndNormalizeMirror,
+  wrapGitHubUrl,
+  extractReleaseTagFromText,
+  parseSemVerTuple,
+  isVersionNewer,
+  sanitizeShellHost,
+  buildUpgradeCommand,
+  pickReleaseDownloadUrl,
+  probeSuiteUpdates,
   OPENCLASH_OVERWRITE_HOOK_SCRIPT,
 };
 
@@ -4092,9 +4655,18 @@ window.__f50Core = {
 loadPrefs();
 applyTheme();
 renderLEDSwatches();
+renderUpdateCard();
 bindEvents();
 probeInitialRuntime();
 startWaveLoop();
+
+// Silent, low-frequency startup update check (once per launch, throttled to every 6 hours, zero error popup on LAN)
+setTimeout(() => {
+  const now = Date.now();
+  if (now - (app.lastUpdateCheckTs || 0) >= UPDATE_SILENT_INTERVAL_MS) {
+    checkSuiteUpdates(true);
+  }
+}, 2600);
 
 setInterval(() => { app.blinkTick = (app.blinkTick + 1) % 10000; renderBlinkFrame(); }, 250);
 setInterval(() => { pollOnce(true); }, 2200);
