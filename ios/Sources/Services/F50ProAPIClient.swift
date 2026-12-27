@@ -678,16 +678,34 @@ actor F50ProAPIClient {
     func fetchSMS(slot: String = "1", page: Int = 1) async throws -> [SMSMessage] {
         let res = try await ubusCall(object: "mu300dash", method: "sms_list", params: ["page": "\(page)", "slot": slot])
         let msgs = res["msgs"] as? [[String: Any]] ?? []
-        return msgs.map { m in
+        var list: [SMSMessage] = []
+        for m in msgs {
             let idVal = m["id"].map { "\($0)" } ?? UUID().uuidString
-            return SMSMessage(
+            // luci-app-mu300 `mu300dash` returns `peer` / `preview` / `status` instead of sender / text / unread.
+            let peer = (m["peer"] as? String).flatMap { $0.isEmpty || $0 == "?" ? nil : $0 }
+            var body = m["text"] as? String ?? m["body"] as? String ?? m["content"] as? String
+            // `preview` is only an 18-byte list column: fetch the full body via `sms_show`.
+            if body == nil, m["preview"] != nil, let rawId = m["id"] {
+                body = try? await fetchSMSFullText(id: "\(rawId)", slot: slot)
+            }
+            list.append(SMSMessage(
                 id: idVal,
-                sender: m["sender"] as? String ?? m["num"] as? String ?? m["from"] as? String ?? "未知号码",
-                body: m["text"] as? String ?? m["body"] as? String ?? m["content"] as? String ?? "",
+                sender: m["sender"] as? String ?? m["num"] as? String ?? m["from"] as? String ?? peer ?? "未知号码",
+                body: body ?? m["preview"] as? String ?? "",
                 dateText: m["date"] as? String ?? m["time"] as? String ?? "",
-                unread: (m["unread"] as? Bool) ?? (intVal(m["unread"]) == 1)
-            )
+                unread: (m["unread"] as? Bool) ?? (intVal(m["unread"]) == 1 || (m["status"] as? String) == "unread")
+            ))
         }
+        return list
+    }
+
+    /// `mu300dash sms_show` answers the `mu300-sms show` dump: header lines, a `---` line, then the body.
+    /// Older builds answered `ok:0` with that dump in `error` for already-read messages, so accept both.
+    private func fetchSMSFullText(id: String, slot: String) async throws -> String? {
+        let res = try await ubusCall(object: "mu300dash", method: "sms_show", params: ["id": id, "slot": slot])
+        let dump = res["text"] as? String ?? res["error"] as? String ?? ""
+        guard let sep = dump.range(of: "\n---\n") else { return nil }
+        return String(dump[sep.upperBound...])
     }
 
     func syncSMS(slot: String = "1") async throws {
