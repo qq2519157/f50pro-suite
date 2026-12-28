@@ -4,6 +4,15 @@
 
 <!-- journal:entries -->
 
+## [2026-12-27 17:15] 合并社区 PR #1（适配 `mu300dash` 短信字段与全文拉取）并补充离线回归测试 (`fix`)
+
+- **更新内容**：审核并合并社区 [PR #1](https://github.com/yushu-ing/f50pro-suite/pull/1)（`@xiaopebaka`）至远端 `origin/main` 并同步变基到本地开发分支，修复 OpenWrt `mu300dash` 固件下 iOS / Web / Android 短信中心显示「未知号码」且正文为空的问题，并新增 Web 短信解析离线回归单测。
+- **修改内容**：
+  - [web/www/index.html](web/www/index.html)、[android/app/src/main/assets/web/index.html](android/app/src/main/assets/web/index.html)、[ios/Sources/Services/F50ProAPIClient.swift](ios/Sources/Services/F50ProAPIClient.swift)：保留原字段优先，新增 `peer` / `preview` / `status` 回退并通过 `mu300dash sms_show` 拉取 `---` 之后的完整正文（兼容旧固件 `ok: 0` 返回在 `error` 字段）。
+  - [tests/test_web_and_bridge.mjs](tests/test_web_and_bridge.mjs)：新增 `loadSMS` 离线回归测试，覆盖 `peer`/`preview`/`status`、新旧版 `sms_show` 全文提取、`peer === "?"` 兜底及传统字段兼容。
+- **原因与踩坑**：`mu300dash sms_list` 返回 `peer`/`preview`（18 字节截断）/`status` 而非 `sender`/`text`/`unread`；两端 `ubusCall` 仅校验 ubus RPC 层状态码（不因业务层 `ok: 0` 抛异常），因此旧固件 `error` 回退分支可安全生效。
+- **验证方式**：`node tests/test_web_and_bridge.mjs`（11/11 通过）、`python3 tests/test_suite_offline.py`（10/10 通过）。
+
 ## [2026-12-24 19:05] 接入 Magpie 风格三端统一自动更新系统与镜像加速一键部署脚本 (`feat` · `v1.9.0`)
 
 - **更新内容**：

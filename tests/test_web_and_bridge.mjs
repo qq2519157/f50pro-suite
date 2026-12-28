@@ -739,3 +739,45 @@ test("Magpie strict SemVer comparison & 3-way fault-tolerant releases/latest pro
   assert.equal(rOff.hasUpdate, false);
   assert.equal(rOff.pathUsed, "offline");
 });
+
+test("loadSMS adapts mu300dash peer/preview/status fields and loads full text via sms_show (PR #1 regression)", async () => {
+  const { ctx } = createWebSandbox(async (_url, init) => {
+    const req = JSON.parse(init.body);
+    const [, obj, method, params] = req.params;
+    assert.equal(obj, "mu300dash");
+    if (method === "sms_list") {
+      return {
+        ok: true,
+        json: async () => ({
+          result: [0, {
+            msgs: [
+              { id: 101, peer: "10086", preview: "您的验证码为 123...", status: "unread", date: "2026-12-27 10:00" },
+              { id: 102, peer: "+8613800138000", preview: "旧固件已读截断...", status: "read", date: "2026-12-27 10:05" },
+              { id: 103, peer: "?", preview: "无号码且拉取失败预览", status: "read", date: "2026-12-27 10:06" },
+              { id: 104, sender: "10010", text: "传统固件完整正文", unread: 1, time: "2026-12-27 10:07" },
+            ],
+          }],
+        }),
+      };
+    }
+    if (method === "sms_show") {
+      if (params.id === "101") {
+        return { ok: true, json: async () => ({ result: [0, { ok: 1, text: "From: 10086\nDate: 2026-12-27\n---\n您的验证码为 123456，请勿泄露。" }] }) };
+      }
+      if (params.id === "102") {
+        return { ok: true, json: async () => ({ result: [0, { ok: 0, error: "From: +8613800138000\n---\n旧固件已读完整正文" }] }) };
+      }
+      return { ok: true, json: async () => ({ result: [4, {}] }) };
+    }
+    return { ok: true, json: async () => ({ result: [0, {}] }) };
+  });
+
+  vm.runInContext(`app.mode = "live"; app.sid = "mock-sid";`, ctx);
+  await ctx.loadSMS(false);
+  const sms = JSON.parse(vm.runInContext("JSON.stringify(app.sms)", ctx));
+  assert.equal(sms.length, 4);
+  assert.deepEqual(sms[0], { id: "101", sender: "10086", body: "您的验证码为 123456，请勿泄露。", dateText: "2026-12-27 10:00", unread: true });
+  assert.deepEqual(sms[1], { id: "102", sender: "+8613800138000", body: "旧固件已读完整正文", dateText: "2026-12-27 10:05", unread: false });
+  assert.deepEqual(sms[2], { id: "103", sender: "未知号码", body: "无号码且拉取失败预览", dateText: "2026-12-27 10:06", unread: false });
+  assert.deepEqual(sms[3], { id: "104", sender: "10010", body: "传统固件完整正文", dateText: "2026-12-27 10:07", unread: true });
+});
