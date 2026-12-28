@@ -2642,10 +2642,24 @@ async function loadSMS(syncFirst = false) {
   try {
     if (syncFirst) await ubusCall("mu300dash", "sms_sync", { slot: "1" }, { timeoutMs: 8000 });
     const res = await ubusCall("mu300dash", "sms_list", { page: "1", slot: "1" }, { timeoutMs: 6000 });
-    app.sms = (Array.isArray(res.msgs) ? res.msgs : []).map((m, idx) => ({
-      id: String(m.id ?? idx), sender: m.sender || m.num || m.from || "未知号码",
-      body: m.text || m.body || m.content || "", dateText: m.date || m.time || "",
-      unread: m.unread === true || Number(m.unread) === 1,
+    const raw = Array.isArray(res.msgs) ? res.msgs : [];
+    // luci-app-mu300 `mu300dash` returns peer / preview / status instead of sender / text / unread.
+    app.sms = raw.map((m, idx) => ({
+      id: String(m.id ?? idx),
+      sender: m.sender || m.num || m.from || (m.peer && m.peer !== "?" ? m.peer : "") || "未知号码",
+      body: m.text || m.body || m.content || m.preview || "", dateText: m.date || m.time || "",
+      unread: m.unread === true || Number(m.unread) === 1 || m.status === "unread",
+    }));
+    // `preview` is only an 18-byte list column: fetch full bodies via sms_show (header lines, "---", body).
+    // Older builds answered ok:0 with that dump in `error` for already-read messages, so accept both.
+    await Promise.all(raw.map(async (m, idx) => {
+      if (m.text || m.body || m.content || m.preview === undefined || m.id === undefined) return;
+      try {
+        const r = await ubusCall("mu300dash", "sms_show", { id: String(m.id), slot: "1" }, { timeoutMs: 6000 });
+        const dump = typeof r.text === "string" ? r.text : (typeof r.error === "string" ? r.error : "");
+        const sep = dump.indexOf("\n---\n");
+        if (sep >= 0) app.sms[idx].body = dump.slice(sep + 5);
+      } catch (_) { /* keep the preview */ }
     }));
     renderSMS(); if (syncFirst) showToast(`已同步 ${app.sms.length} 条短信`, "ok");
   } catch (e) { showToast("读取短信失败：" + e.message, "err"); }
