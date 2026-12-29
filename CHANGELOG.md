@@ -4,6 +4,13 @@
 
 <!-- journal:entries -->
 
+## 2026-12-29 — 统一升级苹果味品牌 Logo（`yushu-apple-logo` 规范）
+
+- **更新内容**：将 iOS（1024×1024 无透明 RGB）、Android 与双份 Web PWA 图标统一升级为欧泊液态玻璃 5G 随身路由鹅卵石图标，替代旧版写实盒体图标。
+- **修改内容**：更新 `ios/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`, `android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`, `web/www/apple-touch-icon.png`, `web/www/icon.svg`, `android/app/src/main/assets/web/apple-touch-icon.png`, `android/app/src/main/assets/web/icon.svg`。
+- **原因与踩坑**：对齐宇数工作室三大旗舰标杆（浅图通透叠层玻璃、Mac解锁助手欧泊微光、投音深邃黑曜石极简），并按平台原生规格分别输出 macOS HIG `.icns`、iOS 1024 无透明 RGB、Android Adaptive Icon 与 Web Retina Favicon。
+- **验证方式**：校验所有输出尺寸/色彩通道、`sips` 验证 `.icns`、`bash -n` 校验构建脚本、XML 解析校验 Android 图标清单并通过 156px/24px 双背景目视验收。
+
 ## [2026-12-27 17:15] 合并社区 PR #1（适配 `mu300dash` 短信字段与全文拉取）并补充离线回归测试 (`fix`)
 
 - **更新内容**：审核并合并社区 [PR #1](https://github.com/yushu-ing/f50pro-suite/pull/1)（`@xiaopebaka`）至远端 `origin/main` 并同步变基到本地开发分支，修复 OpenWrt `mu300dash` 固件下 iOS / Web / Android 短信中心显示「未知号码」且正文为空的问题，并新增 Web 短信解析离线回归单测。
