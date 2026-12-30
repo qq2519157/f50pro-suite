@@ -5,6 +5,8 @@ import SwiftUI
 struct DiagnosticsSheet: View {
     @Bindable var store: F50Store
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmApplyOpt = false
+    @State private var confirmRollbackOpt = false
 
     var body: some View {
         NavigationStack {
@@ -72,15 +74,16 @@ struct DiagnosticsSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(uiColor: .secondarySystemGroupedBackground)))
                     }
-                    // Read-Only Network Optimization Audit (Safe on ALL OpenWrt devices; zero blind writes!)
+                    // 5G / OpenClash Pitfall Audit & One-Tap Self-Healing (Auto-backup + Rollback!)
                     if store.snapshot.networkAudit.available {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
-                                Label("5G / OpenClash 调优体检（只读）", systemImage: "gauge.with.dots.needle.67percent")
+                                Label("5G 避坑体检与一键自愈", systemImage: "gauge.with.dots.needle.67percent")
                                     .font(.subheadline.weight(.bold))
                                 Spacer()
                                 let issues = store.snapshot.networkAudit.issueCount
-                                Text(issues == 0 ? "5/5 全优" : "\(issues) 项可优化")
+                                let total = store.snapshot.networkAudit.items.count
+                                Text(issues == 0 ? "\(total)/\(total) 全优" : "\(issues) 项可修复")
                                     .font(.caption2.weight(.bold))
                                     .foregroundStyle(issues == 0 ? .green : .orange)
                                     .padding(.horizontal, 8)
@@ -105,8 +108,38 @@ struct DiagnosticsSheet: View {
                                 }
                             }
 
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("为保护未知固件不被写坏，App 仅做安全只读检测；F50 Pro 机主可在电脑终端运行带自动备份与回滚的一键优化脚本：")
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 8) {
+                                    Button {
+                                        confirmApplyOpt = true
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            if store.isApplyingNetworkOptimization {
+                                                ProgressView().controlSize(.small)
+                                            } else {
+                                                Image(systemName: "wand.and.stars")
+                                            }
+                                            Text(store.isApplyingNetworkOptimization ? "正在自愈写入..." : "一键修复 5G 暗坑")
+                                                .font(.caption.weight(.bold))
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                    }
+                                    .nativeGlassButton(prominent: true)
+                                    .disabled(store.isApplyingNetworkOptimization)
+
+                                    if store.networkOptimizationBackup != nil {
+                                        Button(role: .destructive) {
+                                            confirmRollbackOpt = true
+                                        } label: {
+                                            Label("回滚", systemImage: "arrow.uturn.backward")
+                                                .font(.caption.weight(.semibold))
+                                        }
+                                        .nativeGlassButton()
+                                        .disabled(store.isApplyingNetworkOptimization)
+                                    }
+                                }
+
+                                Text("写入前自动备份原配置到本机，也可复制命令到电脑终端运行完整脚本：")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                 HStack(spacing: 8) {
@@ -115,11 +148,11 @@ struct DiagnosticsSheet: View {
                                         store.hapticSuccessTrigger += 1
                                         store.showToast("已复制一键优化 SSH 命令")
                                     } label: {
-                                        Label("复制一键优化命令", systemImage: "terminal.fill")
-                                            .font(.caption2.weight(.bold))
+                                        Label("复制 SSH 优化命令", systemImage: "terminal.fill")
+                                            .font(.caption2.weight(.semibold))
                                             .frame(maxWidth: .infinity)
                                     }
-                                    .nativeGlassButton(prominent: true)
+                                    .nativeGlassButton()
 
                                     Button {
                                         UIPasteboard.general.string = store.sshAuditCommand
@@ -144,6 +177,28 @@ struct DiagnosticsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } }
+            }
+            .alert("一键修复 5G 网络暗坑？", isPresented: $confirmApplyOpt) {
+                Button("取消", role: .cancel) {}
+                Button("立即修复") {
+                    Task {
+                        await store.applyNetworkOptimizations()
+                        await store.runDiagnostics()
+                    }
+                }
+            } message: {
+                Text("将自动备份当前 dhcp / openclash 配置，关闭 LAN IPv6 RA/DHCPv6/NDP、双端开启 AAAA 过滤、开启大陆直连降发热与提速、安装国内 DNS（223.5.5.5/119.29.29.29）及 0.0.0.0 假节点覆写钩子，并清理 /tmp/openclash.change。")
+            }
+            .alert("回滚到优化前的配置？", isPresented: $confirmRollbackOpt) {
+                Button("取消", role: .cancel) {}
+                Button("确认回滚", role: .destructive) {
+                    Task {
+                        await store.rollbackNetworkOptimizations()
+                        await store.runDiagnostics()
+                    }
+                }
+            } message: {
+                Text("将恢复上次一键自愈前备份的 dhcp 与 openclash 参数并重启网络服务。")
             }
         }
         .onAppear {
@@ -236,6 +291,9 @@ struct AddonsFirmwareSheet: View {
                     }
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(uiColor: .secondarySystemGroupedBackground)))
+
+                    // Suite Auto-Update & Mirror Acceleration Card
+                    SuiteUpdateCardView(store: store, inSheet: true)
 
                     // Modular Addons List (f50pro-addons)
                     VStack(alignment: .leading, spacing: 10) {

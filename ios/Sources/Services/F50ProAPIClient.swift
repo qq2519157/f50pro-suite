@@ -198,24 +198,28 @@ actor F50ProAPIClient {
         async let ocRes    = try? ubusCallBox(object: "uci", method: "get", params: ["config": "openclash"], fast: fast)
         async let wifiRes  = try? ubusCallBox(object: "uci", method: "get", params: ["config": "wireless"], fast: fast)
         async let dhcpRes  = try? ubusCallBox(object: "uci", method: "get", params: ["config": "dhcp"], fast: fast)
-        async let boardRes = ubusCallResult(object: "system", method: "board", fast: fast)
-        async let sysRes   = try? ubusCallBox(object: "system", method: "info", fast: fast)
+        async let boardRes  = ubusCallResult(object: "system", method: "board", fast: fast)
+        async let sysRes    = try? ubusCallBox(object: "system", method: "info", fast: fast)
+        async let hookRes   = try? ubusCallBox(object: "file", method: "read", params: ["path": Self.openClashHookPath], fast: true)
+        async let markerRes = try? ubusCallBox(object: "file", method: "stat", params: ["path": Self.openClashChangeMarker], fast: true)
 
         let keysOutcome  = await keysRes
         let dashOutcome  = await dashRes
         let repOutcome   = await repRes
         let boardOutcome = await boardRes
 
-        let keys    = try? keysOutcome.get().dict
-        let dash    = try? dashOutcome.get().dict
-        let sig     = await sigRes?.dict
-        let rate    = await rateRes?.dict
-        let rep     = try? repOutcome.get().dict
-        let oc      = await ocRes?.dict
-        let wifiUci = await wifiRes?.dict
-        let dhcpUci = await dhcpRes?.dict
-        let board   = try? boardOutcome.get().dict
-        let sysInfo = await sysRes?.dict
+        let keys       = try? keysOutcome.get().dict
+        let dash       = try? dashOutcome.get().dict
+        let sig        = await sigRes?.dict
+        let rate       = await rateRes?.dict
+        let rep        = try? repOutcome.get().dict
+        let oc         = await ocRes?.dict
+        let wifiUci    = await wifiRes?.dict
+        let dhcpUci    = await dhcpRes?.dict
+        let board      = try? boardOutcome.get().dict
+        let sysInfo    = await sysRes?.dict
+        let hookRead   = await hookRes?.dict
+        let markerStat = await markerRes?.dict
 
         if keys == nil && dash == nil && rep == nil && board == nil && sysInfo == nil && oc == nil {
             // Propagate real network/auth failure immediately without a redundant second timeout
@@ -522,7 +526,7 @@ actor F50ProAPIClient {
             snap.netLED = snap.openClashRunning ? .purple : .green
         }
 
-        // 6c. Read-only Network Optimization Audit (100% safe, zero router writes!)
+        // 6c. Network Optimization Audit (LAN IPv6, Dual AAAA, Low-heat/Speed, DNS+Fake-Node Hook & /tmp/openclash.change)
         if dhcpUci != nil || ocCfg != nil {
             let dhcpVals = dhcpUci?["values"] as? [String: Any] ?? [:]
             let lanSec = dhcpVals["lan"] as? [String: Any] ?? [:]
@@ -530,28 +534,280 @@ actor F50ProAPIClient {
             let dhcpv6Disabled = (lanSec["dhcpv6"] as? String ?? "") == "disabled"
             let ndpDisabled = (lanSec["ndp"] as? String ?? "") == "disabled"
 
-            let dnsmasqSec = dhcpVals.values.compactMap { $0 as? [String: Any] }.first {
-                ($0[".type"] as? String) == "dnsmasq"
-            } ?? [:]
+            var dnsmasqKey = ""
+            var dnsmasqSec: [String: Any] = [:]
+            for (k, v) in dhcpVals {
+                if let dict = v as? [String: Any], (dict[".type"] as? String) == "dnsmasq" {
+                    dnsmasqKey = k
+                    dnsmasqSec = dict
+                    break
+                }
+            }
             let dnsmasqAAAA = (dnsmasqSec["filter_aaaa"] as? String ?? "0") == "1"
             let ocAAAA = (ocCfg?["filter_aaaa_dns"] as? String ?? "0") == "1"
             let cnIP = (ocCfg?["china_ip_route"] as? String ?? "0") == "1"
             let sniffer = (ocCfg?["enable_meta_sniffer"] as? String ?? "0") == "1"
+            let snifferPure = (ocCfg?["enable_meta_sniffer_pure_ip"] as? String ?? "0") == "1"
             let tcpCC = (ocCfg?["enable_tcp_concurrent"] as? String ?? "0") == "1"
             let uDelay = (ocCfg?["enable_unified_delay"] as? String ?? "0") == "1"
             let autoUp = (ocCfg?["auto_update"] as? String ?? "0") == "1"
 
+            let hookText = hookRead?["data"] as? String ?? ""
+            let hookInstalled = hookText.contains("proxy-server-nameserver") && hookText.contains("223.5.5.5")
+            let markerExists = (markerStat?["type"] as? String) == "file" || markerStat?["size"] != nil
+
             snap.networkAudit = NetworkOptimizationAudit(
                 available: true,
                 lanIPv6Disabled: raDisabled && dhcpv6Disabled && ndpDisabled,
-                aaaaFiltered: ocAAAA && dnsmasqAAAA,
+                aaaaFiltered: ocCfg != nil ? (ocAAAA && dnsmasqAAAA) : dnsmasqAAAA,
                 chinaIPRouteEnabled: cnIP,
-                snifferAndSpeedEnabled: sniffer && tcpCC && uDelay,
-                autoUpdateEnabled: autoUp
+                snifferAndSpeedEnabled: sniffer && snifferPure && tcpCC && uDelay,
+                autoUpdateEnabled: autoUp,
+                overwriteHookInstalled: hookInstalled,
+                changeMarkerClear: !markerExists,
+                dnsmasqSection: dnsmasqKey
             )
         }
 
         return snap
+    }
+
+    // MARK: - 5G Pitfall Self-Healing & OpenClash Change Marker Hygiene
+
+    static let openClashHookPath = "/etc/openclash/custom/openclash_custom_overwrite.sh"
+    static let openClashChangeMarker = "/tmp/openclash.change"
+
+    static let openClashOverwriteHookScript = """
+    #!/bin/sh
+    # F50 Pro OpenClash permanent overwrite hook:
+    # 1. Prevents China 5G DNS deadlock by ensuring domestic default/proxy-server-nameserver + respect-rules
+    # 2. Removes blackholed doh.dns.sb from fallback & nameserver lists
+    # 3. Strips bogus 0.0.0.0 / 127.0.0.1 / 127.x / localhost / ::1 fake nodes from proxies & groups
+    # 4. Tightens url-test / fallback / load-balance interval to 300s (5 min) with lazy:true & tolerance:80
+    CONFIG_FILE="$1"
+    [ -f "$CONFIG_FILE" ] || exit 0
+    command -v ruby >/dev/null 2>&1 || exit 0
+
+    ruby -ryaml -E UTF-8 -e '
+      path = ARGV[0]
+      cfg = YAML.load_file(path)
+      exit 0 unless cfg.is_a?(Hash)
+
+      def bogus_server?(srv)
+        s = srv.to_s.strip.downcase.gsub(/\\A\\[|\\]\\z/, "")
+        return true if ["0.0.0.0", "127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1"].include?(s)
+        return true if s.start_with?("127.")
+        false
+      end
+
+      cfg["dns"] ||= {}
+      if cfg["dns"].is_a?(Hash)
+        existing_def = cfg["dns"]["default-nameserver"].is_a?(Array) ? cfg["dns"]["default-nameserver"].map(&:to_s) : []
+        cfg["dns"]["default-nameserver"] = (["223.5.5.5", "119.29.29.29"] + existing_def).uniq
+        cfg["dns"]["proxy-server-nameserver"] = [
+          "223.5.5.5",
+          "119.29.29.29",
+          "https://dns.alidns.com/dns-query",
+          "https://doh.pub/dns-query"
+        ]
+        cfg["dns"]["respect-rules"] = true
+        ["fallback", "nameserver"].each do |k|
+          if cfg["dns"][k].is_a?(Array)
+            cfg["dns"][k].reject! { |u| u.to_s.include?("doh.dns.sb") }
+          end
+        end
+      end
+
+      if cfg["proxies"].is_a?(Array)
+        bogus = cfg["proxies"]
+          .select { |p| p.is_a?(Hash) && bogus_server?(p["server"]) }
+          .map { |p| p["name"] }
+          .compact
+        real_proxies = cfg["proxies"].reject { |p| p.is_a?(Hash) && bogus_server?(p["server"]) }
+        cfg["proxies"] = real_proxies unless real_proxies.empty?
+
+        if cfg["proxy-groups"].is_a?(Array)
+          cfg["proxy-groups"].each do |g|
+            next unless g.is_a?(Hash) && g["proxies"].is_a?(Array)
+            unless bogus.empty?
+              filtered = g["proxies"].reject { |n| bogus.include?(n) }
+              g["proxies"] = filtered unless filtered.empty?
+            end
+            gtype = g["type"].to_s
+            if ["url-test", "fallback", "load-balance"].include?(gtype)
+              if g["interval"].to_i > 300 || g["interval"].nil? || g["interval"].to_i <= 0
+                g["interval"] = 300
+              end
+              g["lazy"] = true
+              g["tolerance"] = 80 if gtype == "url-test"
+            end
+          end
+        end
+      end
+
+      File.write(path, YAML.dump(cfg))
+    ' "$CONFIG_FILE"
+    """
+
+    @discardableResult
+    func clearOpenClashChangeMarker() async -> Bool {
+        if (try? await ubusCall(object: "file", method: "remove", params: ["path": Self.openClashChangeMarker], fast: true)) != nil {
+            return true
+        }
+        if (try? await ubusCall(object: "file", method: "exec", params: ["command": "/bin/rm", "params": ["-f", Self.openClashChangeMarker]], fast: true)) != nil {
+            return true
+        }
+        return false
+    }
+
+    func applyNetworkOptimizations(existingBackup: NetworkOptimizationBackup?, openClashRunning: Bool) async throws -> NetworkOptimizationApplyReport {
+        async let dhcpRes = try? ubusCallBox(object: "uci", method: "get", params: ["config": "dhcp"])
+        async let ocRes   = try? ubusCallBox(object: "uci", method: "get", params: ["config": "openclash"])
+        let dhcpVals = (await dhcpRes?.dict)?["values"] as? [String: Any]
+        let ocVals = (await ocRes?.dict)?["values"] as? [String: Any]
+        guard dhcpVals != nil || ocVals != nil else {
+            throw F50APIError.rpcFailure(code: 0, message: "未能读取路由器 dhcp / openclash 配置")
+        }
+
+        var dnsmasqKey = ""
+        var dnsmasqSec: [String: Any] = [:]
+        if let dhcpVals {
+            for (k, v) in dhcpVals {
+                if let dict = v as? [String: Any], (dict[".type"] as? String) == "dnsmasq" {
+                    dnsmasqKey = k
+                    dnsmasqSec = dict
+                    break
+                }
+            }
+        }
+        let lanSec = dhcpVals?["lan"] as? [String: Any] ?? [:]
+        let ocCfg = ocVals?["config"] as? [String: Any] ?? [:]
+
+        let backup: NetworkOptimizationBackup? = existingBackup ?? NetworkOptimizationBackup(
+            savedAt: Date(),
+            dnsmasqSection: dnsmasqKey,
+            dhcpLanRA: lanSec["ra"] as? String ?? "",
+            dhcpLanDHCPv6: lanSec["dhcpv6"] as? String ?? "",
+            dhcpLanNDP: lanSec["ndp"] as? String ?? "",
+            dnsmasqFilterAAAA: dnsmasqSec["filter_aaaa"] as? String ?? "",
+            ocFilterAAAA: ocCfg["filter_aaaa_dns"] as? String ?? "",
+            ocChinaIP: ocCfg["china_ip_route"] as? String ?? "",
+            ocSniffer: ocCfg["enable_meta_sniffer"] as? String ?? "",
+            ocSnifferPureIP: ocCfg["enable_meta_sniffer_pure_ip"] as? String ?? "",
+            ocTcpConcurrent: ocCfg["enable_tcp_concurrent"] as? String ?? "",
+            ocUnifiedDelay: ocCfg["enable_unified_delay"] as? String ?? "",
+            ocAutoUpdate: ocCfg["auto_update"] as? String ?? "",
+            ocAutoUpdateTime: ocCfg["auto_update_time"] as? String ?? ""
+        )
+
+        if dhcpVals != nil {
+            _ = try await ubusCall(object: "uci", method: "set", params: [
+                "config": "dhcp",
+                "section": "lan",
+                "values": ["ra": "disabled", "dhcpv6": "disabled", "ndp": "disabled"]
+            ])
+            if !dnsmasqKey.isEmpty {
+                _ = try await ubusCall(object: "uci", method: "set", params: [
+                    "config": "dhcp",
+                    "section": dnsmasqKey,
+                    "values": ["filter_aaaa": "1"]
+                ])
+            }
+            _ = try await ubusCall(object: "uci", method: "commit", params: ["config": "dhcp"])
+        }
+
+        if ocVals != nil {
+            _ = try await ubusCall(object: "uci", method: "set", params: [
+                "config": "openclash",
+                "section": "config",
+                "values": [
+                    "filter_aaaa_dns": "1",
+                    "china_ip_route": "1",
+                    "enable_meta_sniffer": "1",
+                    "enable_meta_sniffer_pure_ip": "1",
+                    "enable_tcp_concurrent": "1",
+                    "enable_unified_delay": "1",
+                    "auto_update": "1",
+                    "auto_update_time": "4"
+                ]
+            ])
+            _ = try await ubusCall(object: "uci", method: "commit", params: ["config": "openclash"])
+        }
+
+        let hookWritten = (try? await ubusCall(object: "file", method: "write", params: [
+            "path": Self.openClashHookPath,
+            "data": Self.openClashOverwriteHookScript,
+            "mode": 493
+        ])) != nil
+
+        let markerCleared = await clearOpenClashChangeMarker()
+
+        _ = try? await ubusCall(object: "rc", method: "init", params: ["name": "odhcpd", "action": "restart"])
+        _ = try? await ubusCall(object: "rc", method: "init", params: ["name": "dnsmasq", "action": "restart"])
+        if openClashRunning {
+            try? await restartOpenClashViaLuCI()
+        }
+
+        return NetworkOptimizationApplyReport(
+            backup: backup,
+            hookWritten: hookWritten,
+            changeMarkerCleared: markerCleared
+        )
+    }
+
+    private func restoreUciSection(config: String, section: String, map: [String: String]) async throws {
+        var sets: [String: String] = [:]
+        for (k, v) in map {
+            if v.isEmpty {
+                _ = try? await ubusCall(object: "uci", method: "delete", params: [
+                    "config": config, "section": section, "option": k
+                ])
+            } else {
+                sets[k] = v
+            }
+        }
+        if !sets.isEmpty {
+            _ = try await ubusCall(object: "uci", method: "set", params: [
+                "config": config, "section": section, "values": sets
+            ])
+        }
+    }
+
+    func rollbackNetworkOptimizations(_ backup: NetworkOptimizationBackup, openClashRunning: Bool) async throws {
+        try await restoreUciSection(config: "dhcp", section: "lan", map: [
+            "ra": backup.dhcpLanRA,
+            "dhcpv6": backup.dhcpLanDHCPv6,
+            "ndp": backup.dhcpLanNDP
+        ])
+        if !backup.dnsmasqSection.isEmpty {
+            try await restoreUciSection(config: "dhcp", section: backup.dnsmasqSection, map: [
+                "filter_aaaa": backup.dnsmasqFilterAAAA
+            ])
+        }
+        _ = try await ubusCall(object: "uci", method: "commit", params: ["config": "dhcp"])
+
+        try await restoreUciSection(config: "openclash", section: "config", map: [
+            "filter_aaaa_dns": backup.ocFilterAAAA,
+            "china_ip_route": backup.ocChinaIP,
+            "enable_meta_sniffer": backup.ocSniffer,
+            "enable_meta_sniffer_pure_ip": backup.ocSnifferPureIP,
+            "enable_tcp_concurrent": backup.ocTcpConcurrent,
+            "enable_unified_delay": backup.ocUnifiedDelay,
+            "auto_update": backup.ocAutoUpdate,
+            "auto_update_time": backup.ocAutoUpdateTime
+        ])
+        _ = try await ubusCall(object: "uci", method: "commit", params: ["config": "openclash"])
+
+        _ = await clearOpenClashChangeMarker()
+        _ = try? await ubusCall(object: "rc", method: "init", params: ["name": "odhcpd", "action": "restart"])
+        _ = try? await ubusCall(object: "rc", method: "init", params: ["name": "dnsmasq", "action": "restart"])
+        if openClashRunning {
+            try? await restartOpenClashViaLuCI()
+        }
+    }
+
+    func rebootViaSystem() async throws {
+        _ = try await ubusCall(object: "system", method: "reboot")
     }
 
     // MARK: - Device Actions
@@ -565,6 +821,7 @@ actor F50ProAPIClient {
 
     /// Standard OpenClash LuCI start/stop action for non-F50 Pro OpenWrt routers.
     func toggleOpenClashViaLuCI(enable: Bool) async throws {
+        if enable { _ = await clearOpenClashChangeMarker() }
         let cookie = try await ensureLuCICookie()
         guard let actURL = URL(string: "http://\(host)/cgi-bin/luci/admin/services/openclash/action") else {
             throw F50APIError.invalidHost
@@ -697,12 +954,14 @@ actor F50ProAPIClient {
             let fullText = m["text"] as? String ?? m["body"] as? String ?? m["content"] as? String
             let preview = m["preview"] as? String
             let status = (m["status"] as? String ?? "").lowercased()
+            // `mu300dash` lists `peer`; treat "?" / "" as unknown so the UI shows 未知号码 rather than "?".
+            let peer = (m["peer"] as? String).flatMap { $0.isEmpty || $0 == "?" ? nil : $0 }
             let unreadFlag = (m["unread"] as? Bool)
                 ?? ((m["unread"] as? String).flatMap { Int($0) }.map { $0 == 1 })
                 ?? (status == "unread" || status == "rec unread")
             return SMSMessage(
                 id: idVal,
-                sender: m["sender"] as? String ?? m["num"] as? String ?? m["from"] as? String ?? m["peer"] as? String ?? "未知号码",
+                sender: m["sender"] as? String ?? m["num"] as? String ?? m["from"] as? String ?? peer ?? "未知号码",
                 body: fullText ?? preview ?? "",
                 dateText: m["date"] as? String ?? m["time"] as? String ?? "",
                 unread: unreadFlag,
@@ -723,10 +982,18 @@ actor F50ProAPIClient {
     /// a `---` separator, then the body. Only the body is returned; the raw dump is kept in `raw`.
     func fetchSMSBody(id: String, slot: String = "1") async throws -> (body: String, raw: String) {
         let res = try await ubusCall(object: "mu300dash", method: "sms_show", params: ["id": id, "slot": slot])
-        guard intVal(res["ok"]) == 1, let text = res["text"] as? String else {
-            throw F50APIError.rpcFailure(code: 0, message: res["error"] as? String ?? "读取短信全文失败")
+        // Current builds answer `{ok: 1, text: "<dump>"}`; older builds answered `ok: 0` with the same dump in
+        // `error` for already-read messages — accept both, but never show a real error message as the body.
+        let errorText = res["error"] as? String
+        let dump: String
+        if let text = res["text"] as? String, !text.isEmpty {
+            dump = text
+        } else if intVal(res["ok"]) != 1, let errorText, errorText.contains("\n---") {
+            dump = errorText
+        } else {
+            throw F50APIError.rpcFailure(code: 0, message: errorText ?? "读取短信全文失败")
         }
-        return (Self.messageBody(fromShowDump: text), text)
+        return (Self.messageBody(fromShowDump: dump), dump)
     }
 
     /// Extracts the user-visible body from a `mu300-sms show` dump (text after the `---` line).
@@ -994,6 +1261,7 @@ actor F50ProAPIClient {
     }
 
     func restartOpenClashViaLuCI() async throws {
+        _ = await clearOpenClashChangeMarker()
         let cookie = try await ensureLuCICookie()
         guard let actURL = URL(string: "http://\(host)/cgi-bin/luci/admin/services/openclash/action") else {
             throw F50APIError.invalidHost
@@ -1062,31 +1330,8 @@ actor F50ProAPIClient {
 
     private func ensureLuCICookie() async throws -> String {
         if let cookie = luciCookie, !cookie.isEmpty { return cookie }
-        guard let url = URL(string: "http://\(host)/cgi-bin/luci/") else { throw F50APIError.invalidHost }
-
-        var comps = URLComponents()
-        comps.queryItems = [
-            URLQueryItem(name: "luci_username", value: username),
-            URLQueryItem(name: "luci_password", value: password)
-        ]
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        req.httpBody = (comps.percentEncodedQuery ?? "").data(using: .utf8)
-
-        let (_, response) = try await session.data(for: req)
-        if let http = response as? HTTPURLResponse,
-           let headers = http.allHeaderFields as? [String: String] {
-            let cookies = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url)
-            if let auth = cookies.first(where: { $0.name.hasPrefix("sysauth") }) {
-                let header = "\(auth.name)=\(auth.value)"
-                self.luciCookie = header
-                return header
-            }
-        }
-        // Check shared cookie storage fallback if redirect consumed Set-Cookie
-        if let stored = session.configuration.httpCookieStorage?.cookies(for: url),
-           let auth = stored.first(where: { $0.name.hasPrefix("sysauth") }) {
+        let cookies = try await fetchLuCISessionCookies()
+        if let auth = cookies.first(where: { $0.name.hasPrefix("sysauth") }) {
             let header = "\(auth.name)=\(auth.value)"
             self.luciCookie = header
             return header
@@ -1108,6 +1353,7 @@ actor F50ProAPIClient {
     }
 
     func uploadAndActivateOpenClashConfig(name: String, yaml: String) async throws -> String {
+        _ = await clearOpenClashChangeMarker()
         let cookie = try await ensureLuCICookie()
         let filename = sanitizeConfigFilename(name)
 
@@ -1210,6 +1456,7 @@ actor F50ProAPIClient {
     }
 
     func triggerSubscriptionUpdate(filename: String = "") async throws {
+        _ = await clearOpenClashChangeMarker()
         let cookie = try await ensureLuCICookie()
         guard let updURL = URL(string: "http://\(host)/cgi-bin/luci/admin/services/openclash/update_config") else {
             throw F50APIError.invalidHost

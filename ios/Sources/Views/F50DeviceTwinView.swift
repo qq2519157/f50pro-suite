@@ -80,6 +80,7 @@ struct F50DeviceTwinView: View {
     var compact: Bool = false
     var onTapRedButton: (() -> Void)? = nil
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var pulse = false
 
     private var bodySize: CGFloat { compact ? 136 : 164 }
@@ -174,9 +175,12 @@ struct F50DeviceTwinView: View {
                         }
                         .overlay(
                             RoundedRectangle(cornerRadius: compact ? 20 : 24, style: .continuous)
-                                .strokeBorder(Color.black.opacity(0.14), lineWidth: 1)
+                                .strokeBorder(
+                                    colorScheme == .dark ? Color.white.opacity(0.24) : Color.black.opacity(0.14),
+                                    lineWidth: 1
+                                )
                         )
-                        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.18), radius: 18, y: 10)
 
                     // Iconic Glossy Piano-Black Top Visor Bar
                     HStack(spacing: compact ? 10 : 12) {
@@ -263,38 +267,46 @@ struct SpeedSparkline: View {
 
     var body: some View {
         GeometryReader { geo in
-            let maxVal = max(values.max() ?? 1, 1024)
-            let stepX = values.count > 1 ? geo.size.width / CGFloat(values.count - 1) : geo.size.width
+            let safeValues = values.map { max(0, $0) }
+            let maxVal = max(safeValues.max() ?? 1, 1024)
+            let count = safeValues.count
+            let stepX = count > 1 ? geo.size.width / CGFloat(count - 1) : geo.size.width
 
             ZStack {
-                Path { path in
-                    guard !values.isEmpty else { return }
-                    path.move(to: CGPoint(x: 0, y: geo.size.height))
-                    for (idx, val) in values.enumerated() {
-                        let x = CGFloat(idx) * stepX
-                        let y = geo.size.height - CGFloat(val / maxVal) * (geo.size.height - 4)
-                        path.addLine(to: CGPoint(x: x, y: y))
+                if count >= 2 {
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: geo.size.height))
+                        for (idx, val) in safeValues.enumerated() {
+                            let x = CGFloat(idx) * stepX
+                            let y = max(2, geo.size.height - CGFloat(val / maxVal) * max(1, geo.size.height - 4))
+                            path.addLine(to: CGPoint(x: x, y: y))
+                        }
+                        path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height))
+                        path.closeSubpath()
                     }
-                    path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height))
-                    path.closeSubpath()
-                }
-                .fill(
-                    LinearGradient(
-                        colors: [tint.opacity(0.28), tint.opacity(0.02)],
-                        startPoint: .top,
-                        endPoint: .bottom
+                    .fill(
+                        LinearGradient(
+                            colors: [tint.opacity(0.28), tint.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                     )
-                )
 
-                Path { path in
-                    for (idx, val) in values.enumerated() {
-                        let x = CGFloat(idx) * stepX
-                        let y = geo.size.height - CGFloat(val / maxVal) * (geo.size.height - 4)
-                        if idx == 0 { path.move(to: CGPoint(x: x, y: y)) }
-                        else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    Path { path in
+                        for (idx, val) in safeValues.enumerated() {
+                            let x = CGFloat(idx) * stepX
+                            let y = max(2, geo.size.height - CGFloat(val / maxVal) * max(1, geo.size.height - 4))
+                            if idx == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                            else { path.addLine(to: CGPoint(x: x, y: y)) }
+                        }
                     }
+                    .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                } else {
+                    Capsule()
+                        .fill(tint.opacity(0.25))
+                        .frame(height: 2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
         }
     }

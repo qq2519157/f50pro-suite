@@ -19,6 +19,9 @@ OPENCLASH_HOOK="${F50_OPT_HOOK_PATH:-/etc/openclash/custom/openclash_custom_over
 OPENWRT_RELEASE="${F50_OPT_RELEASE_FILE:-/etc/openwrt_release}"
 OPENCLASH_CFG="${F50_OPT_OPENCLASH_CFG:-/etc/config/openclash}"
 OPENCLASH_INIT="${F50_OPT_OPENCLASH_INIT:-/etc/init.d/openclash}"
+DHCP_CFG="${F50_OPT_DHCP_CFG:-/etc/config/dhcp}"
+OPENCLASH_CHANGE_MARKER="${F50_OPT_CHANGE_MARKER:-/tmp/openclash.change}"
+SYSINFO_MODEL="${F50_OPT_MODEL_FILE:-/tmp/sysinfo/model}"
 
 for arg in "$@"; do
   case "$arg" in
@@ -69,16 +72,30 @@ run_audit() {
   say "============================================================"
 
   # Identify board / model
-  if [ -f /tmp/sysinfo/model ]; then
-    info "设备型号: $(cat /tmp/sysinfo/model 2>/dev/null || echo unknown)"
+  if [ -f "$SYSINFO_MODEL" ]; then
+    info "设备型号: $(cat "$SYSINFO_MODEL" 2>/dev/null || echo unknown)"
   fi
+  HAS_F50_KEYS=0
   if command -v ubus >/dev/null 2>&1 && ubus list 2>/dev/null | grep -qx "f50pro-keys"; then
+    HAS_F50_KEYS=1
     info "检测到 F50 Pro 专属固件 (f50pro-keys)"
   else
     warn "未检测到 f50pro-keys（非 F50 Pro 专精固件，执行写入前请确认已备份）"
   fi
 
   ISSUES=0
+
+  # 0. External SIM 1 (card 4) priority check (read-only hint)
+  if [ "$HAS_F50_KEYS" -eq 1 ]; then
+    keys_json="$(ubus call f50pro-keys get_config 2>/dev/null || true)"
+    active_card="$(printf '%s' "$keys_json" | sed -n 's/.*"active_card"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+    if [ "$active_card" = "0" ] || [ "$active_card" = "1" ]; then
+      warn "当前默认上网卡为内置 SIM（卡 ${active_card}）-> 若已插外置实体 SIM 卡请切到「外置 SIM 1（卡 4）」"
+      ISSUES=$((ISSUES + 1))
+    elif [ -n "$active_card" ]; then
+      pass "SIM 卡槽状态正常（当前卡 ${active_card}）"
+    fi
+  fi
 
   # 1. LAN IPv6 leak
   ra="$(uci_get dhcp.lan.ra)"
@@ -104,13 +121,14 @@ run_audit() {
   # 3. Low-heat & speed options
   cn_ip="$(uci_get openclash.config.china_ip_route)"
   sniffer="$(uci_get openclash.config.enable_meta_sniffer)"
+  sniffer_ip="$(uci_get openclash.config.enable_meta_sniffer_pure_ip)"
   tcp_cc="$(uci_get openclash.config.enable_tcp_concurrent)"
   u_delay="$(uci_get openclash.config.enable_unified_delay)"
   auto_up="$(uci_get openclash.config.auto_update)"
-  if [ "$cn_ip" = "1" ] && [ "$sniffer" = "1" ] && [ "$tcp_cc" = "1" ] && [ "$u_delay" = "1" ]; then
-    pass "降发热与提速组合已全开 (china_ip_route + sniffer + tcp_concurrent + unified_delay)"
+  if [ "$cn_ip" = "1" ] && [ "$sniffer" = "1" ] && [ "$sniffer_ip" = "1" ] && [ "$tcp_cc" = "1" ] && [ "$u_delay" = "1" ]; then
+    pass "降发热与提速组合已全开 (china_ip_route + sniffer + pure_ip + tcp_concurrent + unified_delay)"
   else
-    warn "性能与降发热项未全开 (china_ip=${cn_ip:-0}, sniffer=${sniffer:-0}, tcp_concurrent=${tcp_cc:-0}, unified_delay=${u_delay:-0})"
+    warn "性能与降发热项未全开 (china_ip=${cn_ip:-0}, sniffer=${sniffer:-0}, pure_ip=${sniffer_ip:-0}, tcp_concurrent=${tcp_cc:-0}, unified_delay=${u_delay:-0})"
     ISSUES=$((ISSUES + 1))
   fi
   if [ "$auto_up" = "1" ]; then
@@ -121,14 +139,21 @@ run_audit() {
   fi
 
   # 4. Permanent DNS deadlock & fake-node overwrite hook
-  if [ -x "$OPENCLASH_HOOK" ] && grep -q "proxy-server-nameserver" "$OPENCLASH_HOOK" 2>/dev/null; then
-    pass "永久覆写钩子已安装（防 5G DNS 死锁 + 过滤 0.0.0.0 假节点 + 5 分钟自动测速自愈）"
+  if [ -x "$OPENCLASH_HOOK" ] && grep -q "proxy-server-nameserver" "$OPENCLASH_HOOK" 2>/dev/null && grep -q "223.5.5.5" "$OPENCLASH_HOOK" 2>/dev/null; then
+    pass "永久覆写钩子已安装（防 5G DNS 死锁 + 过滤 0.0.0.0/127.0.0.1 假节点 + 5 分钟自动测速自愈）"
   else
     warn "尚未安装防 DNS 死锁与假节点覆写钩子 ($OPENCLASH_HOOK)"
     ISSUES=$((ISSUES + 1))
   fi
 
-  # 5. Ruby availability check for hook
+  # 5. Stale /tmp/openclash.change marker & Ruby runtime check
+  if [ -e "$OPENCLASH_CHANGE_MARKER" ]; then
+    warn "检测到残留状态标记 $OPENCLASH_CHANGE_MARKER -> 切配置或重启时易跳过生成导致 0 节点空跑"
+    ISSUES=$((ISSUES + 1))
+  else
+    pass "无残留状态标记 ($OPENCLASH_CHANGE_MARKER 干净)"
+  fi
+
   if command -v ruby >/dev/null 2>&1; then
     pass "Ruby 运行时可用（OpenClash 覆写钩子可正常工作）"
   else
@@ -138,7 +163,7 @@ run_audit() {
 
   say "------------------------------------------------------------"
   if [ "$ISSUES" -eq 0 ]; then
-    say "体检结论: 全部 5 项均已处于最佳状态！"
+    say "体检结论: 全部检测项均已处于最佳状态！"
   else
     say "体检结论: 发现 $ISSUES 项可优化，运行不带参数的本脚本即可一键修复（自动备份，支持 --rollback 回滚）。"
   fi
@@ -150,7 +175,7 @@ backup_once() {
     return 0
   fi
   mkdir -p "$BACKUP_DIR"
-  [ -f /etc/config/dhcp ] && cp -p /etc/config/dhcp "$BACKUP_DIR/dhcp.orig"
+  [ -f "$DHCP_CFG" ] && cp -p "$DHCP_CFG" "$BACKUP_DIR/dhcp.orig"
   [ -f "$OPENCLASH_CFG" ] && cp -p "$OPENCLASH_CFG" "$BACKUP_DIR/openclash.orig"
   [ -f "$OPENCLASH_INIT" ] && cp -p "$OPENCLASH_INIT" "$BACKUP_DIR/init.openclash.orig"
   if [ -f "$OPENCLASH_HOOK" ]; then
@@ -167,10 +192,10 @@ write_overwrite_hook() {
   cat <<'EOF' > "$OPENCLASH_HOOK"
 #!/bin/sh
 # F50 Pro OpenClash permanent overwrite hook:
-# 1. Prevents China 5G DNS deadlock by ensuring domestic proxy-server-nameserver + respect-rules
-# 2. Removes blackholed doh.dns.sb from fallback list
-# 3. Strips bogus 0.0.0.0 / 127.0.0.1 / localhost info-banner nodes from auto-select groups
-# 4. Tightens url-test / fallback interval to 300s (5 min) with lazy:true & tolerance:80
+# 1. Prevents China 5G DNS deadlock by ensuring domestic default/proxy-server-nameserver + respect-rules
+# 2. Removes blackholed doh.dns.sb from fallback & nameserver lists
+# 3. Strips bogus 0.0.0.0 / 127.0.0.1 / 127.x / localhost / ::1 info-banner nodes from proxies & groups
+# 4. Tightens url-test / fallback / load-balance interval to 300s (5 min) with lazy:true & tolerance:80
 CONFIG_FILE="$1"
 [ -f "$CONFIG_FILE" ] || exit 0
 command -v ruby >/dev/null 2>&1 || exit 0
@@ -180,10 +205,18 @@ ruby -ryaml -E UTF-8 -e '
   cfg = YAML.load_file(path)
   exit 0 unless cfg.is_a?(Hash)
 
+  def bogus_server?(srv)
+    s = srv.to_s.strip.downcase.gsub(/\A\[|\]\z/, "")
+    return true if ["0.0.0.0", "127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1"].include?(s)
+    return true if s.start_with?("127.")
+    false
+  end
+
   # 1. Fix DNS deadlock for proxy server domain resolution on China 5G cellular
   cfg["dns"] ||= {}
   if cfg["dns"].is_a?(Hash)
-    cfg["dns"]["default-nameserver"] ||= ["223.5.5.5", "119.29.29.29"]
+    existing_def = cfg["dns"]["default-nameserver"].is_a?(Array) ? cfg["dns"]["default-nameserver"].map(&:to_s) : []
+    cfg["dns"]["default-nameserver"] = (["223.5.5.5", "119.29.29.29"] + existing_def).uniq
     cfg["dns"]["proxy-server-nameserver"] = [
       "223.5.5.5",
       "119.29.29.29",
@@ -191,29 +224,37 @@ ruby -ryaml -E UTF-8 -e '
       "https://doh.pub/dns-query"
     ]
     cfg["dns"]["respect-rules"] = true
-    if cfg["dns"]["fallback"].is_a?(Array)
-      cfg["dns"]["fallback"].reject! { |u| u.to_s.include?("doh.dns.sb") }
+    ["fallback", "nameserver"].each do |k|
+      if cfg["dns"][k].is_a?(Array)
+        cfg["dns"][k].reject! { |u| u.to_s.include?("doh.dns.sb") }
+      end
     end
   end
 
-  # 2. Strip bogus 0.0.0.0 / 127.0.0.1 / localhost info-banner nodes & tighten auto-heal interval
-  if cfg["proxies"].is_a?(Array) && cfg["proxy-groups"].is_a?(Array)
+  # 2. Strip bogus 0.0.0.0 / 127.0.0.1 / 127.x / localhost / ::1 nodes & tighten auto-heal interval
+  if cfg["proxies"].is_a?(Array)
     bogus = cfg["proxies"]
-      .select { |p| p.is_a?(Hash) && ["0.0.0.0", "127.0.0.1", "localhost", "::1"].include?(p["server"].to_s.strip) }
+      .select { |p| p.is_a?(Hash) && bogus_server?(p["server"]) }
       .map { |p| p["name"] }
-    cfg["proxy-groups"].each do |g|
-      next unless g.is_a?(Hash) && g["proxies"].is_a?(Array)
-      gtype = g["type"].to_s
-      if ["url-test", "fallback", "load-balance"].include?(gtype)
+      .compact
+    real_proxies = cfg["proxies"].reject { |p| p.is_a?(Hash) && bogus_server?(p["server"]) }
+    cfg["proxies"] = real_proxies unless real_proxies.empty?
+
+    if cfg["proxy-groups"].is_a?(Array)
+      cfg["proxy-groups"].each do |g|
+        next unless g.is_a?(Hash) && g["proxies"].is_a?(Array)
         unless bogus.empty?
           filtered = g["proxies"].reject { |n| bogus.include?(n) }
           g["proxies"] = filtered unless filtered.empty?
         end
-        if g["interval"].to_i > 300 || g["interval"].nil? || g["interval"].to_i <= 0
-          g["interval"] = 300
+        gtype = g["type"].to_s
+        if ["url-test", "fallback", "load-balance"].include?(gtype)
+          if g["interval"].to_i > 300 || g["interval"].nil? || g["interval"].to_i <= 0
+            g["interval"] = 300
+          end
+          g["lazy"] = true
+          g["tolerance"] = 80 if gtype == "url-test"
         end
-        g["lazy"] = true
-        g["tolerance"] = 80 if gtype == "url-test"
       end
     end
   end
@@ -259,7 +300,7 @@ run_apply() {
   pass "3/4 已启用防 5G DNS 死锁与广告假节点过滤钩子"
 
   # 4. Clear stale Quick Start marker & restart services cleanly
-  rm -f /tmp/openclash.change
+  rm -f "$OPENCLASH_CHANGE_MARKER"
   if [ "$NO_RESTART" -eq 0 ]; then
     info "4/4 正在重启 odhcpd / dnsmasq / openclash 使配置生效..."
     [ -x /etc/init.d/odhcpd ] && /etc/init.d/odhcpd restart >/dev/null 2>&1 || true
@@ -286,7 +327,7 @@ run_rollback() {
   say " 正在从 $BACKUP_DIR 恢复优化前的原始配置..."
   say "============================================================"
 
-  [ -f "$BACKUP_DIR/dhcp.orig" ] && cp -p "$BACKUP_DIR/dhcp.orig" /etc/config/dhcp
+  [ -f "$BACKUP_DIR/dhcp.orig" ] && cp -p "$BACKUP_DIR/dhcp.orig" "$DHCP_CFG"
   [ -f "$BACKUP_DIR/openclash.orig" ] && cp -p "$BACKUP_DIR/openclash.orig" "$OPENCLASH_CFG"
   [ -f "$BACKUP_DIR/init.openclash.orig" ] && cp -p "$BACKUP_DIR/init.openclash.orig" "$OPENCLASH_INIT"
   if [ -f "$BACKUP_DIR/hook_was_absent" ]; then
@@ -295,7 +336,7 @@ run_rollback() {
     cp -p "$BACKUP_DIR/openclash_custom_overwrite.sh.orig" "$OPENCLASH_HOOK"
     chmod +x "$OPENCLASH_HOOK"
   fi
-  rm -f /tmp/openclash.change
+  rm -f "$OPENCLASH_CHANGE_MARKER"
 
   if [ "$NO_RESTART" -eq 0 ]; then
     [ -x /etc/init.d/odhcpd ] && /etc/init.d/odhcpd restart >/dev/null 2>&1 || true

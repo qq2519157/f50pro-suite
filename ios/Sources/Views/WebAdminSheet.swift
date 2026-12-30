@@ -94,10 +94,35 @@ struct WebAdminSheet: View {
 
                 // Embedded Native WKWebView
                 ZStack {
+                    Color(uiColor: .systemGroupedBackground)
+                        .ignoresSafeArea(edges: .bottom)
+
                     RouterWebView(controller: controller)
                         .ignoresSafeArea(edges: .bottom)
 
-                    if isPreparingAuth {
+                    if store.connectionState == .demoMode && controller.loadError != nil {
+                        VStack(spacing: 12) {
+                            Image(systemName: "sparkles")
+                                .font(.title)
+                                .foregroundStyle(.cyan)
+                            Text("当前处于离线演示模式")
+                                .font(.headline.weight(.bold))
+                            Text("网页端后台需要手机先连上真实路由器热点（\(store.routerHost)）并完成扫码或密码连接。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                            Button("去连接真实路由器") {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                    store.showConnectSheet = true
+                                }
+                            }
+                            .nativeGlassButton(prominent: true)
+                        }
+                        .padding(22)
+                        .liquidGlassRounded(22)
+                        .padding(24)
+                    } else if isPreparingAuth {
                         VStack(spacing: 10) {
                             ProgressView()
                                 .controlSize(.regular)
@@ -110,7 +135,7 @@ struct WebAdminSheet: View {
                         .liquidGlassRounded(18)
                     }
 
-                    if let err = controller.loadError {
+                    if store.connectionState != .demoMode, let err = controller.loadError {
                         VStack(spacing: 12) {
                             Image(systemName: "wifi.exclamationmark")
                                 .font(.title)
@@ -306,6 +331,9 @@ private struct RouterWebView: UIViewRepresentable {
         cfg.allowsInlineMediaPlayback = true
 
         let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.isOpaque = false
+        wv.backgroundColor = .clear
+        wv.scrollView.backgroundColor = .clear
         wv.navigationDelegate = context.coordinator
         wv.allowsBackForwardNavigationGestures = true
         wv.scrollView.contentInsetAdjustmentBehavior = .automatic

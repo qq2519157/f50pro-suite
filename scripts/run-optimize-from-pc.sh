@@ -18,8 +18,12 @@ ARGS=()
 
 for arg in "$@"; do
   case "$arg" in
-    --*) ARGS+=("$arg") ;;
-    *)   HOST="$arg" ;;
+    --help|-h)
+      sed -n '2,9p' "$0"
+      exit 0
+      ;;
+    --*|-c|-a|-r) ARGS+=("$arg") ;;
+    *) HOST="$arg" ;;
   esac
 done
 
@@ -28,6 +32,11 @@ if [ ! -f "$OPT_SCRIPT" ]; then
   exit 1
 fi
 
+REMOTE_ARGS=""
+for a in "${ARGS[@]:-}"; do
+  [ -n "$a" ] && REMOTE_ARGS="${REMOTE_ARGS} ${a}"
+done
+
 echo "==> Connecting to root@${HOST} ..."
 echo "    (提示：首次连接输入 yes，随后输入你的 OpenWrt root 密码)"
-ssh -o ConnectTimeout=8 "root@${HOST}" "sh -s -- ${ARGS[*]:-}" < "$OPT_SCRIPT"
+ssh -o ConnectTimeout=8 "root@${HOST}" "sh -s --${REMOTE_ARGS}" < "$OPT_SCRIPT"

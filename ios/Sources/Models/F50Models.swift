@@ -713,6 +713,29 @@ struct NetworkAuditItem: Identifiable, Equatable, Sendable {
     let passed: Bool
 }
 
+struct NetworkOptimizationBackup: Codable, Equatable, Sendable {
+    let savedAt: Date
+    let dnsmasqSection: String
+    let dhcpLanRA: String
+    let dhcpLanDHCPv6: String
+    let dhcpLanNDP: String
+    let dnsmasqFilterAAAA: String
+    let ocFilterAAAA: String
+    let ocChinaIP: String
+    let ocSniffer: String
+    let ocSnifferPureIP: String
+    let ocTcpConcurrent: String
+    let ocUnifiedDelay: String
+    let ocAutoUpdate: String
+    let ocAutoUpdateTime: String
+}
+
+struct NetworkOptimizationApplyReport: Equatable, Sendable {
+    let backup: NetworkOptimizationBackup?
+    let hookWritten: Bool
+    let changeMarkerCleared: Bool
+}
+
 struct NetworkOptimizationAudit: Equatable, Sendable {
     var available: Bool = false
     var lanIPv6Disabled: Bool = false
@@ -720,13 +743,16 @@ struct NetworkOptimizationAudit: Equatable, Sendable {
     var chinaIPRouteEnabled: Bool = false
     var snifferAndSpeedEnabled: Bool = false
     var autoUpdateEnabled: Bool = false
+    var overwriteHookInstalled: Bool = false
+    var changeMarkerClear: Bool = true
+    var dnsmasqSection: String = ""
 
     var items: [NetworkAuditItem] {
         [
             NetworkAuditItem(
                 id: "ipv6",
-                title: "封堵 LAN IPv6 泄露",
-                detail: lanIPv6Disabled ? "已关闭 RA / DHCPv6 广播，避免手机刷外网转圈" : "LAN 侧仍在下发 IPv6，5G 下刷 YouTube / X 易转圈卡顿",
+                title: "封堵 5G LAN IPv6 泄露",
+                detail: lanIPv6Disabled ? "已关闭 RA / DHCPv6 / NDP 广播，避免手机刷外网转圈" : "LAN 侧仍在下发 IPv6，5G 下刷 YouTube / X 易转圈 5～10 秒",
                 passed: lanIPv6Disabled
             ),
             NetworkAuditItem(
@@ -744,14 +770,26 @@ struct NetworkOptimizationAudit: Equatable, Sendable {
             NetworkAuditItem(
                 id: "speed",
                 title: "域名嗅探 + TCP 并发 + 统一延迟",
-                detail: snifferAndSpeedEnabled ? "Sniffer、TCP 并发与统一真延迟已全开" : "部分高级网络提速选项未开启",
+                detail: snifferAndSpeedEnabled ? "Sniffer、Pure-IP、TCP 并发与统一真延迟已全开" : "部分高级网络提速选项未开启",
                 passed: snifferAndSpeedEnabled
             ),
             NetworkAuditItem(
                 id: "autoupdate",
                 title: "订阅定时自动更新",
-                detail: autoUpdateEnabled ? "已开启定时自动更新，配合自动测速无感自愈" : "未开启自动更新，机场节点变动时需手动更新",
+                detail: autoUpdateEnabled ? "已开启定时自动更新，配合自动测速无感自愈" : "未开启自动更新，节点变动时需手动更新",
                 passed: autoUpdateEnabled
+            ),
+            NetworkAuditItem(
+                id: "hook",
+                title: "国内 DNS（223.5.5.5/119.29.29.29）与 0.0.0.0 假节点覆写钩子",
+                detail: overwriteHookInstalled ? "永久覆写钩子已就位，防 5G DNS 死锁并自动剔除 0.0.0.0/127.0.0.1 假节点" : "未安装永久覆写钩子，更新订阅易遇 DNS 死锁或选中 14ms 假节点",
+                passed: overwriteHookInstalled
+            ),
+            NetworkAuditItem(
+                id: "marker",
+                title: "切配置状态标记（/tmp/openclash.change）",
+                detail: changeMarkerClear ? "无残留标记，切订阅或重启可正常生成配置" : "检测到残留 /tmp/openclash.change，切换配置可能 0 节点空跑",
+                passed: changeMarkerClear
             )
         ]
     }
@@ -765,7 +803,10 @@ struct NetworkOptimizationAudit: Equatable, Sendable {
         aaaaFiltered: true,
         chinaIPRouteEnabled: true,
         snifferAndSpeedEnabled: true,
-        autoUpdateEnabled: true
+        autoUpdateEnabled: true,
+        overwriteHookInstalled: true,
+        changeMarkerClear: true,
+        dnsmasqSection: "cfg01411c"
     )
 
     static let sampleNeedsTuning = NetworkOptimizationAudit(
@@ -774,7 +815,10 @@ struct NetworkOptimizationAudit: Equatable, Sendable {
         aaaaFiltered: false,
         chinaIPRouteEnabled: false,
         snifferAndSpeedEnabled: false,
-        autoUpdateEnabled: true
+        autoUpdateEnabled: true,
+        overwriteHookInstalled: false,
+        changeMarkerClear: true,
+        dnsmasqSection: "cfg01411c"
     )
 }
 
@@ -875,6 +919,16 @@ struct DeviceSnapshot: Equatable, Sendable {
         if rsrp >= -95 { return .blue }
         if rsrp >= -108 { return .orange }
         return .red
+    }
+
+    /// True when plugged into a cellular F50 Pro / mu300 device that is stuck on built-in SIM 0/1
+    /// while offline or while external physical SIM 1 (card 4) is detected ready.
+    var shouldSuggestExternalSim1: Bool {
+        guard capabilities.supportsF50ProKeys || capabilities.supportsMu300Dash else { return false }
+        guard activeCard == 0 || activeCard == 1 else { return false }
+        if !cellularOnline { return true }
+        if let ext1 = simCards.first(where: { $0.cardId == 4 }), ext1.isValid { return true }
+        return false
     }
 
     var statusHeadline: String {

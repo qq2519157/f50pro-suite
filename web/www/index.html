@@ -2,9 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" id="meta-apple-bar" />
 <meta name="apple-mobile-web-app-title" content="F50 Pro" />
 <meta name="theme-color" content="#eaf2ff" id="meta-theme-color" />
 <link rel="manifest" href="./manifest.json" />
@@ -39,9 +40,13 @@
   --modal-backdrop: rgba(15, 23, 42, 0.36);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  color-scheme: light;
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0a101d;
   --surface: #121b2e;
   --surface-strong: #162238;
@@ -70,13 +75,17 @@
 html, body {
   margin: 0;
   padding: 0;
+  min-height: 100%;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text-1);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
   overflow-x: hidden;
   transition: background 0.22s ease, color 0.18s ease;
 }
+body.modal-open { overflow: hidden; }
 
 .sky-wash {
   position: fixed;
@@ -92,7 +101,7 @@ html, body {
   z-index: 1;
   max-width: 520px;
   margin: 0 auto;
-  padding: calc(14px + var(--safe-top)) 16px calc(88px + var(--safe-bottom));
+  padding: calc(14px + var(--safe-top)) max(16px, var(--safe-right)) calc(92px + var(--safe-bottom)) max(16px, var(--safe-left));
 }
 
 .surface { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-card); border-radius: 20px; }
@@ -101,39 +110,52 @@ html, body {
 .well { background: var(--well); border: 1px solid var(--line); border-radius: 14px; }
 
 /* Header */
-.topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-.header-left { min-width: 0; }
+.topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.header-left { flex: 1; min-width: 0; overflow: hidden; }
 .title-btn {
-  display: inline-flex; align-items: center; gap: 5px; border: none; background: transparent; padding: 0;
+  display: inline-flex; align-items: center; gap: 5px; border: none; background: transparent; padding: 0; max-width: 100%;
   color: var(--text-1); font-size: 22px; font-weight: 700; letter-spacing: -0.3px; white-space: nowrap; cursor: pointer;
 }
-.conn-line { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.conn-sep { width: 1px; height: 11px; background: var(--line); }
+.title-btn span { overflow: hidden; text-overflow: ellipsis; }
+.conn-line { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+#conn-carrier { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.conn-sep { width: 1px; height: 11px; background: var(--line); flex-shrink: 0; }
 
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); flex-shrink: 0; }
 .status-dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: pulseDot 1.2s infinite; }
 .status-dot.off  { background: var(--text-3); box-shadow: none; }
 @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-.top-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; padding-top: 2px; }
+.top-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; padding-top: 1px; }
 .icon-btn {
-  width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   color: var(--text-1); cursor: pointer; padding: 0; transition: transform 0.15s ease;
 }
 .icon-btn:active { transform: scale(0.92); }
-.icon-btn svg { width: 17px; height: 17px; }
+.icon-btn svg { width: 18px; height: 18px; }
 
-/* Banner */
+/* Banner & 5G Pitfall Alerts */
 .banner {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 10px 14px; margin-bottom: 10px; border-radius: 16px; font-size: 12px; cursor: pointer;
+  padding: 11px 14px; margin-bottom: 10px; border-radius: 16px; font-size: 12px; cursor: pointer;
 }
-.banner.info { background: rgba(23, 95, 255, 0.09); border: 1px solid rgba(23, 95, 255, 0.2); }
-.banner.warn { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.32); }
-.banner-title { font-weight: 700; color: var(--text-1); font-size: 12.5px; }
-.banner-sub { color: var(--text-2); font-size: 11.5px; margin-top: 2px; line-height: 1.35; }
-.banner-cta { flex-shrink: 0; padding: 5px 11px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 600; }
+.banner > div:first-child { min-width: 0; flex: 1; }
+.banner.info { background: rgba(23, 95, 255, 0.09); border: 1px solid rgba(23, 95, 255, 0.22); }
+.banner.warn { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.34); }
+.banner.ok   { background: rgba(6, 187, 136, 0.12); border: 1px solid rgba(6, 187, 136, 0.28); }
+.banner-title { font-weight: 700; color: var(--text-1); font-size: 12.5px; line-height: 1.35; }
+.banner-sub { color: var(--text-2); font-size: 11.5px; margin-top: 2px; line-height: 1.4; }
+.banner-cta { flex-shrink: 0; padding: 7px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 700; border: none; cursor: pointer; }
 .banner.warn .banner-cta { background: var(--amber); color: #111827; }
+
+/* 5G Health Audit List */
+.audit-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.audit-row { display: flex; align-items: flex-start; gap: 9px; padding: 9px 11px; border-radius: 13px; background: var(--well); border: 1px solid var(--line); }
+.audit-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; background: var(--amber); box-shadow: 0 0 6px rgba(245, 158, 11, 0.45); }
+.audit-dot.pass { background: var(--green); box-shadow: 0 0 6px rgba(6, 187, 136, 0.45); }
+.audit-main { min-width: 0; flex: 1; }
+.audit-title { font-size: 12.5px; font-weight: 700; color: var(--text-1); line-height: 1.3; }
+.audit-desc { font-size: 11.5px; color: var(--text-2); margin-top: 2px; line-height: 1.4; }
 
 /* Hero Stage: Blue Dotted Particle Wave + TRUE 3D Angled ZTE F50 Pro */
 .wave-stage {
@@ -186,6 +208,9 @@ html, body {
   border: 1px solid rgba(255, 255, 255, 0.95);
   box-shadow: inset 0 1.5px 3px rgba(255, 255, 255, 1), inset 0 -2px 5px rgba(15, 23, 42, 0.08);
   overflow: hidden; transform: translateZ(0px);
+}
+[data-theme="dark"] .f50-3d-top {
+  box-shadow: inset 0 1.5px 3px rgba(255, 255, 255, 0.92), inset 0 -2px 5px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
 .f50-3d-top::after { content: ""; position: absolute; inset: 0; background: linear-gradient(118deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.06) 36%, transparent 55%); pointer-events: none; z-index: 4; }
 
@@ -428,17 +453,18 @@ html, body {
 .list-sub { font-size: 11.5px; color: var(--text-2); margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Buttons & Inputs */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: 13px; border: 1px solid var(--line); background: var(--well); color: var(--text-1); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: transform 0.14s ease, opacity 0.15s ease; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 9px 14px; border-radius: 13px; border: 1px solid var(--line); background: var(--well); color: var(--text-1); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: transform 0.14s ease, opacity 0.15s ease; }
 .btn:active { transform: scale(0.96); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-primary { background: var(--accent); color: #fff; border-color: transparent; box-shadow: 0 4px 14px rgba(23, 95, 255, 0.24); }
 .btn-purple { background: var(--purple); color: #fff; border-color: transparent; box-shadow: 0 4px 14px rgba(124, 58, 237, 0.26); }
 .btn-danger { background: rgba(239, 68, 68, 0.13); color: var(--red); border-color: rgba(239, 68, 68, 0.28); }
-.btn-sm { padding: 6px 10px; font-size: 11.5px; border-radius: 10px; }
+.btn-sm { min-height: 32px; padding: 6px 10px; font-size: 11.5px; border-radius: 10px; }
 .btn-block { width: 100%; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.input { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--well); color: var(--text-1); font-size: 13.5px; outline: none; font-family: inherit; }
+.input { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--well); color: var(--text-1); font-size: 14px; outline: none; font-family: inherit; }
+.input::placeholder { color: var(--text-3); }
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .field-lbl { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
 .field-group { margin-bottom: 11px; }
@@ -468,24 +494,38 @@ html, body {
 .tabbar-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 520px; z-index: 40; margin: 0; }
 .tabbar {
   width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
-  padding: 6px 8px calc(8px + var(--safe-bottom)); border-radius: 20px 20px 0 0;
+  padding: 6px max(8px, var(--safe-right)) calc(8px + var(--safe-bottom)) max(8px, var(--safe-left)); border-radius: 20px 20px 0 0;
   background: var(--tabbar-bg); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
   border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(16, 23, 37, 0.045);
 }
-.tab-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 46px; border-radius: 12px; border: none; background: transparent; color: var(--text-2); font-size: 10.5px; font-weight: 600; cursor: pointer; transition: color 0.16s ease; }
+.tab-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 48px; border-radius: 12px; border: none; background: transparent; color: var(--text-2); font-size: 10.5px; font-weight: 600; cursor: pointer; transition: color 0.16s ease; }
 .tab-btn svg { width: 19px; height: 19px; }
 .tab-btn.active { color: var(--accent); }
+.tab-badge-dot { position: absolute; top: 6px; right: calc(50% - 17px); width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--tabbar-bg), 0 0 8px rgba(6, 187, 136, 0.72); pointer-events: none; }
+
+/* Software Update & Mirror Card */
+.upd-ver-pill { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--well); border: 1px solid var(--line); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.upd-new-banner { padding: 11px 12px; border-radius: 14px; background: rgba(6, 187, 136, 0.12); border: 1px solid rgba(6, 187, 136, 0.34); margin-bottom: 11px; }
+.upd-new-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--green); margin-bottom: 4px; }
+.upd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(6, 187, 136, 0.65); flex-shrink: 0; }
+.upd-preset-row { display: flex; flex-wrap: wrap; gap: 7px; margin: 7px 0 11px; }
+.upd-preset-btn { padding: 5px 11px; min-height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--well); color: var(--text-1); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.16s ease; }
+.upd-preset-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.upd-status { margin-top: 9px; font-size: 11.5px; line-height: 1.5; color: var(--text-2); word-break: break-word; }
+.upd-status.ok { color: var(--green); }
+.upd-status.warn { color: var(--amber); }
+.upd-status.err { color: var(--red); }
 
 /* Tab Panels */
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
 
 /* Modals */
-.modal-overlay { position: fixed; inset: 0; z-index: 80; background: var(--modal-backdrop); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: none; align-items: flex-end; justify-content: center; padding: 16px 14px calc(16px + var(--safe-bottom)); }
+.modal-overlay { position: fixed; inset: 0; z-index: 80; background: var(--modal-backdrop); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: none; align-items: flex-end; justify-content: center; padding: calc(14px + var(--safe-top)) max(14px, var(--safe-right)) calc(14px + var(--safe-bottom)) max(14px, var(--safe-left)); }
 .modal-overlay.open { display: flex; }
-.modal-sheet { width: 100%; max-width: 460px; max-height: 680px; overflow-y: auto; padding: 18px; animation: sheetUp 0.22s cubic-bezier(.22,1,.36,1); }
+.modal-sheet { width: 100%; max-width: 480px; max-height: min(86vh, 720px); max-height: min(86dvh, 720px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 18px; animation: sheetUp 0.22s cubic-bezier(.22,1,.36,1); }
 @keyframes sheetUp { from { opacity: 0; transform: translateY(20px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .modal-title { font-size: 16px; font-weight: 700; }
 
 .qr-frame { background: #ffffff; border-radius: 18px; padding: 14px; width: 212px; height: 212px; margin: 10px auto 12px; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); }
@@ -502,7 +542,65 @@ html, body {
 .divider { height: 1px; background: var(--line); margin: 12px 0; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-@media (min-width: 720px) { .modal-overlay { align-items: center; } }
+/* Touch-Device Input Zoom Prevention & Comfortable Hit Targets */
+@media (hover: none) and (pointer: coarse) {
+  .input { font-size: 16px; }
+  .icon-btn { width: 40px; height: 40px; }
+  .filter-pill, .swatch { min-height: 36px; display: inline-flex; align-items: center; }
+  .seg-btn { min-height: 40px; }
+  .sub-tab { min-height: 38px; }
+}
+
+/* Narrow Portrait Phones (360px - 380px) */
+@media (max-width: 380px) {
+  .app-shell { padding-left: max(12px, var(--safe-left)); padding-right: max(12px, var(--safe-right)); }
+  .wave-stage { width: calc(100% + 24px); margin-left: -12px; margin-right: -12px; }
+  .title-btn { font-size: 19px; }
+  .top-actions { gap: 5px; }
+  .icon-btn { width: 35px; height: 35px; }
+  .spd-val { font-size: 20px; }
+  .usage-card { padding: 14px 13px; gap: 8px; }
+  .usage-big { font-size: 23px; }
+  .bar-chart { gap: 5px; }
+  .bar-pill { width: 11px; }
+  .topo-link { width: 22px; }
+  .bento-tile { padding: 12px; min-height: 100px; }
+}
+
+/* Landscape Compact Phone Height */
+@media (max-height: 500px) and (orientation: landscape) {
+  .wave-stage { height: 196px; }
+  .f50-3d-scene { transform: scale(0.86); margin-top: -16px; }
+  .tab-btn { min-height: 42px; }
+}
+
+/* Tablet Portrait & Landscape (720px - 1039px) */
+@media (min-width: 720px) {
+  .app-shell { max-width: 780px; padding-left: max(24px, var(--safe-left)); padding-right: max(24px, var(--safe-right)); padding-bottom: calc(102px + var(--safe-bottom)); }
+  .wave-stage { width: 100%; margin: 0 0 14px; border-radius: 24px; }
+  .node-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sim-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tabbar-dock { max-width: 520px; bottom: calc(12px + var(--safe-bottom)); width: calc(100% - 32px); }
+  .tabbar { border-radius: 22px; padding: 6px 10px; border: 1px solid var(--border); box-shadow: var(--shadow-float); }
+  .modal-overlay { align-items: center; }
+  .modal-sheet { border-radius: 24px; }
+}
+
+/* Desktop & Wide Tablets (>= 1040px) */
+@media (min-width: 1040px) {
+  .app-shell { max-width: 1120px; padding: calc(20px + var(--safe-top)) 28px calc(106px + var(--safe-bottom)); }
+  .overview-grid { display: grid; grid-template-columns: minmax(360px, 410px) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .overview-left { position: sticky; top: 18px; }
+  .overview-right .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .proxy-desktop-grid { display: grid; grid-template-columns: minmax(320px, 370px) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .proxy-desktop-grid .node-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .net-desktop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .net-desktop-grid .sim-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .net-desktop-grid .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .device-desktop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+}
+
 /* Tailscale card */
 .ts-peer{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--border);border-radius:12px;margin-bottom:6px;background:rgba(255,255,255,0.02);}
 .ts-dot{width:9px;height:9px;border-radius:50%;background:#6b7280;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);}
@@ -572,238 +670,272 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
 
   <!-- ===================== TAB 1: 首页 ===================== -->
   <section class="tab-panel active" id="tab-overview">
-    <div class="wave-stage" id="wave-stage">
-      <canvas id="wave-canvas" aria-hidden="true"></canvas>
-      <div class="f50-3d-scene">
-        <div class="f50-3d-shadow"></div>
-        <div class="f50-3d-prism" id="f50-3d-prism" title="点击机身右侧小红键快捷遥控">
-          <div class="f50-3d-layer f50-3d-l5"></div>
-          <div class="f50-3d-layer f50-3d-l4"></div>
-          <div class="f50-3d-layer f50-3d-l3"></div>
-          <div class="f50-3d-layer f50-3d-l2"></div>
-          <div class="f50-3d-layer f50-3d-l1"></div>
-          <div class="f50-3d-sim"></div>
-          <div class="f50-3d-usbc"></div>
-          <button class="f50-3d-redbtn" id="btn-3d-red" type="button" aria-label="实体红键"></button>
-          <div class="f50-3d-top">
-            <div class="f50-visor">
-              <div class="visor-leds">
-                <span class="led-icon" id="twin-wifi-led">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
-                </span>
-                <span class="led-icon" id="twin-net-led">
-                  <svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="15" width="4" height="6" rx="1.4"/><rect x="10" y="10" width="4" height="11" rx="1.4"/><rect x="17" y="4" width="4" height="17" rx="1.4"/></svg>
-                </span>
+    <div class="overview-grid">
+      <div class="overview-left">
+        <div class="wave-stage" id="wave-stage">
+          <canvas id="wave-canvas" aria-hidden="true"></canvas>
+          <div class="f50-3d-scene">
+            <div class="f50-3d-shadow"></div>
+            <div class="f50-3d-prism" id="f50-3d-prism" title="点击机身右侧小红键快捷遥控">
+              <div class="f50-3d-layer f50-3d-l5"></div>
+              <div class="f50-3d-layer f50-3d-l4"></div>
+              <div class="f50-3d-layer f50-3d-l3"></div>
+              <div class="f50-3d-layer f50-3d-l2"></div>
+              <div class="f50-3d-layer f50-3d-l1"></div>
+              <div class="f50-3d-sim"></div>
+              <div class="f50-3d-usbc"></div>
+              <button class="f50-3d-redbtn" id="btn-3d-red" type="button" aria-label="实体红键"></button>
+              <div class="f50-3d-top">
+                <div class="f50-visor">
+                  <div class="visor-leds">
+                    <span class="led-icon" id="twin-wifi-led">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
+                    </span>
+                    <span class="led-icon" id="twin-net-led">
+                      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="15" width="4" height="6" rx="1.4"/><rect x="10" y="10" width="4" height="11" rx="1.4"/><rect x="17" y="4" width="4" height="17" rx="1.4"/></svg>
+                    </span>
+                  </div>
+                  <div class="badge-5g">5G<sup>+</sup></div>
+                </div>
+                <div class="f50-flutes">
+                  <div class="f50-flute"></div><div class="f50-flute"></div><div class="f50-flute"></div><div class="f50-flute"></div>
+                  <div class="f50-flute"></div><div class="f50-flute"></div><div class="f50-flute"></div>
+                </div>
+                <div class="f50-nfc">N</div>
               </div>
-              <div class="badge-5g">5G<sup>+</sup></div>
             </div>
-            <div class="f50-flutes">
-              <div class="f50-flute"></div><div class="f50-flute"></div><div class="f50-flute"></div><div class="f50-flute"></div>
-              <div class="f50-flute"></div><div class="f50-flute"></div><div class="f50-flute"></div>
+          </div>
+
+          <button class="sys-pill" id="btn-sys-pill" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            <span id="sys-pill-txt">OpenWrt</span>
+          </button>
+
+          <div class="led-sub">
+            <span><i class="led-dot-mini" id="dot-wifi"></i>Wi-Fi <b id="lbl-wifi">灭灯</b></span>
+            <span>·</span>
+            <span><i class="led-dot-mini" id="dot-net"></i>信号 <b id="lbl-net">灭灯</b></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="overview-right">
+        <!-- External SIM 1 Priority Alert Banner -->
+        <div id="sim-priority-banner" class="banner warn hidden" style="cursor:default;">
+          <div>
+            <div class="banner-title" id="sim-priority-title">当前正在用内置 SIM，检测到外置实体卡位</div>
+            <div class="banner-sub" id="sim-priority-sub">插了实体 5G 流量卡却显示无服务？点右侧一键切到「外置 SIM 1（卡 4）」</div>
+          </div>
+          <button class="banner-cta" id="btn-quick-sim4" type="button">切外置卡 4</button>
+        </div>
+
+        <!-- 5G Optimization Quick Alert Banner -->
+        <div id="opt-quick-banner" class="banner info hidden" style="cursor:default;">
+          <div>
+            <div class="banner-title" id="opt-quick-title">检测到可一键修复的 5G 网络暗坑</div>
+            <div class="banner-sub" id="opt-quick-sub">一键封堵 LAN IPv6 转圈、双端 AAAA 过滤、国内 DNS 防死锁与假节点剔除</div>
+          </div>
+          <button class="banner-cta" id="btn-quick-opt" type="button">去自愈</button>
+        </div>
+
+        <!-- 2x2 Primary Bento Grid (Proxy Toggle | Region Nodes | Subscriptions | Wi-Fi & SIM) -->
+        <div class="bento-grid">
+          <button class="bento-tile surface" id="tile-proxy" type="button">
+            <div class="bento-top">
+              <div class="q-ico purple">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </div>
+              <span class="bento-badge" id="tile-proxy-badge">待连接</span>
             </div>
-            <div class="f50-nfc">N</div>
+            <div class="bento-foot">
+              <div class="q-title">智能分流</div>
+              <div class="q-sub" id="tile-proxy-sub">连接路由后一键启停</div>
+            </div>
+          </button>
+
+          <button class="bento-tile surface" id="tile-nodes" type="button">
+            <div class="bento-top">
+              <div class="q-ico blue">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              </div>
+              <span class="bento-badge blue" id="tile-node-delay">选线路 ›</span>
+            </div>
+            <div class="bento-foot">
+              <div class="q-title">出口线路</div>
+              <div class="q-sub" id="tile-node-now">等待同步策略组</div>
+            </div>
+          </button>
+
+          <button class="bento-tile surface" id="tile-subs" type="button">
+            <div class="bento-top">
+              <div class="q-ico cyan">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </div>
+              <span class="bento-badge cyan">导入 / 更新</span>
+            </div>
+            <div class="bento-foot">
+              <div class="q-title">规则与配置</div>
+              <div class="q-sub" id="tile-subs-sub">远程规则源 / 上传 YAML</div>
+            </div>
+          </button>
+
+          <button class="bento-tile surface" id="tile-net" type="button">
+            <div class="bento-top">
+              <div class="q-ico green">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
+              </div>
+              <span class="bento-badge" id="tile-net-badge">未连接</span>
+            </div>
+            <div class="bento-foot">
+              <div class="q-title">5G 卡与中继</div>
+              <div class="q-sub" id="tile-net-sub">SIM 卡槽与酒店 Wi-Fi</div>
+            </div>
+          </button>
+        </div>
+
+        <!-- Big Live Speed Card -->
+        <div class="speed-card surface">
+          <div class="spd-col">
+            <div class="spd-lbl"><span style="color:var(--accent);font-weight:800;">↓</span> 下载速率</div>
+            <div class="spd-val"><span id="down-num">--</span><span class="spd-unit" id="down-unit"></span></div>
+          </div>
+          <div class="spd-col">
+            <div class="spd-lbl"><span style="color:var(--green);font-weight:800;">↑</span> 上传速率</div>
+            <div class="spd-val"><span id="up-num">--</span><span class="spd-unit" id="up-unit"></span></div>
+          </div>
+          <button class="gauge-btn" id="btn-refresh" type="button" title="刷新实时状态">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+            <span>实时刷新</span>
+          </button>
+        </div>
+
+        <!-- Monthly Traffic + 7-Day Bar Chart -->
+        <div class="usage-card surface">
+          <div class="usage-left">
+            <div class="usage-title">本月已用</div>
+            <div class="usage-big"><span id="month-num">--</span><small id="month-unit"></small></div>
+            <div class="usage-sub">今日已用 <b id="today-txt">--</b></div>
+          </div>
+          <div class="bar-chart" id="bar-chart"></div>
+        </div>
+
+        <!-- Hardware Telemetry Card -->
+        <div class="card surface">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+              机身硬件状态
+            </div>
+            <span class="chip" id="chip-kernel">OpenWrt</span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-box well">
+              <div class="stat-k">核心 / 基带温度</div>
+              <div class="stat-v" id="st-temp">--</div>
+              <div class="stat-bar"><div class="stat-bar-fill" id="bar-temp" style="width:0%;background:var(--green)"></div></div>
+            </div>
+            <div class="stat-box well">
+              <div class="stat-k">可用内存</div>
+              <div class="stat-v" id="st-mem">--</div>
+              <div class="stat-bar"><div class="stat-bar-fill" id="bar-mem" style="width:0%"></div></div>
+            </div>
+            <div class="stat-box well">
+              <div class="stat-k">根目录空间（2 GiB 扩容）</div>
+              <div class="stat-v" id="st-disk">--</div>
+              <div class="stat-bar"><div class="stat-bar-fill" id="bar-disk" style="width:0%;background:var(--cyan)"></div></div>
+            </div>
+            <div class="stat-box well">
+              <div class="stat-k">持续运行 · WAN IP</div>
+              <div class="stat-v" id="st-uptime">--</div>
+              <div class="stat-k mono" id="st-wanip" style="margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">--</div>
+            </div>
           </div>
         </div>
-      </div>
 
-      <button class="sys-pill" id="btn-sys-pill" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-        <span id="sys-pill-txt">OpenWrt</span>
-      </button>
-
-      <div class="led-sub">
-        <span><i class="led-dot-mini" id="dot-wifi"></i>Wi-Fi <b id="lbl-wifi">灭灯</b></span>
-        <span>·</span>
-        <span><i class="led-dot-mini" id="dot-net"></i>信号 <b id="lbl-net">灭灯</b></span>
-      </div>
-    </div>
-
-    <!-- 2x2 Primary Bento Grid (Proxy Toggle | Region Nodes | Subscriptions | Wi-Fi & SIM) -->
-    <div class="bento-grid">
-      <button class="bento-tile surface" id="tile-proxy" type="button">
-        <div class="bento-top">
-          <div class="q-ico purple">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <!-- Connected Clients -->
+        <div class="card surface" id="card-clients">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              当前连接设备
+            </div>
+            <span class="chip" id="chip-client-cnt">0 台在线</span>
           </div>
-          <span class="bento-badge" id="tile-proxy-badge">待连接</span>
-        </div>
-        <div class="bento-foot">
-          <div class="q-title">智能分流</div>
-          <div class="q-sub" id="tile-proxy-sub">连接路由后一键启停</div>
-        </div>
-      </button>
-
-      <button class="bento-tile surface" id="tile-nodes" type="button">
-        <div class="bento-top">
-          <div class="q-ico blue">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          </div>
-          <span class="bento-badge blue" id="tile-node-delay">选线路 ›</span>
-        </div>
-        <div class="bento-foot">
-          <div class="q-title">出口线路</div>
-          <div class="q-sub" id="tile-node-now">等待同步策略组</div>
-        </div>
-      </button>
-
-      <button class="bento-tile surface" id="tile-subs" type="button">
-        <div class="bento-top">
-          <div class="q-ico cyan">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          </div>
-          <span class="bento-badge cyan">导入 / 更新</span>
-        </div>
-        <div class="bento-foot">
-          <div class="q-title">规则与配置</div>
-          <div class="q-sub" id="tile-subs-sub">远程规则源 / 上传 YAML</div>
-        </div>
-      </button>
-
-      <button class="bento-tile surface" id="tile-net" type="button">
-        <div class="bento-top">
-          <div class="q-ico green">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
-          </div>
-          <span class="bento-badge" id="tile-net-badge">未连接</span>
-        </div>
-        <div class="bento-foot">
-          <div class="q-title">5G 卡与中继</div>
-          <div class="q-sub" id="tile-net-sub">SIM 卡槽与酒店 Wi-Fi</div>
-        </div>
-      </button>
-    </div>
-
-    <!-- Big Live Speed Card -->
-    <div class="speed-card surface">
-      <div class="spd-col">
-        <div class="spd-lbl"><span style="color:var(--accent);font-weight:800;">↓</span> 下载速率</div>
-        <div class="spd-val"><span id="down-num">--</span><span class="spd-unit" id="down-unit"></span></div>
-      </div>
-      <div class="spd-col">
-        <div class="spd-lbl"><span style="color:var(--green);font-weight:800;">↑</span> 上传速率</div>
-        <div class="spd-val"><span id="up-num">--</span><span class="spd-unit" id="up-unit"></span></div>
-      </div>
-      <button class="gauge-btn" id="btn-refresh" type="button" title="刷新实时状态">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
-        <span>实时刷新</span>
-      </button>
-    </div>
-
-    <!-- Monthly Traffic + 7-Day Bar Chart -->
-    <div class="usage-card surface">
-      <div class="usage-left">
-        <div class="usage-title">本月已用</div>
-        <div class="usage-big"><span id="month-num">--</span><small id="month-unit"></small></div>
-        <div class="usage-sub">今日已用 <b id="today-txt">--</b></div>
-      </div>
-      <div class="bar-chart" id="bar-chart"></div>
-    </div>
-
-    <!-- Hardware Telemetry Card -->
-    <div class="card surface">
-      <div class="card-head">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
-          机身硬件状态
-        </div>
-        <span class="chip" id="chip-kernel">OpenWrt</span>
-      </div>
-      <div class="stat-grid">
-        <div class="stat-box well">
-          <div class="stat-k">核心 / 基带温度</div>
-          <div class="stat-v" id="st-temp">--</div>
-          <div class="stat-bar"><div class="stat-bar-fill" id="bar-temp" style="width:0%;background:var(--green)"></div></div>
-        </div>
-        <div class="stat-box well">
-          <div class="stat-k">可用内存</div>
-          <div class="stat-v" id="st-mem">--</div>
-          <div class="stat-bar"><div class="stat-bar-fill" id="bar-mem" style="width:0%"></div></div>
-        </div>
-        <div class="stat-box well">
-          <div class="stat-k">根目录空间（2 GiB 扩容）</div>
-          <div class="stat-v" id="st-disk">--</div>
-          <div class="stat-bar"><div class="stat-bar-fill" id="bar-disk" style="width:0%;background:var(--cyan)"></div></div>
-        </div>
-        <div class="stat-box well">
-          <div class="stat-k">持续运行 · WAN IP</div>
-          <div class="stat-v" id="st-uptime">--</div>
-          <div class="stat-k mono" id="st-wanip" style="margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">--</div>
+          <div id="client-list"></div>
         </div>
       </div>
-    </div>
-
-    <!-- Connected Clients -->
-    <div class="card surface" id="card-clients">
-      <div class="card-head">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-          当前连接设备
-        </div>
-        <span class="chip" id="chip-client-cnt">0 台在线</span>
-      </div>
-      <div id="client-list"></div>
     </div>
   </section>
 
   <!-- ===================== TAB 2: 分流与线路 ===================== -->
   <section class="tab-panel" id="tab-proxy">
-    <!-- Mihomo Core Bar -->
-    <div class="card surface">
-      <div class="card-head">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          分流内核与模式
+    <div class="proxy-desktop-grid">
+      <div class="proxy-desktop-left">
+        <!-- Mihomo Core Bar -->
+        <div class="card surface">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              分流内核与模式
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="chip purple" id="oc-ver-chip">Mihomo 运行中</span>
+              <button class="switch on purple" id="sw-oc-main" type="button" aria-label="启停智能分流"></button>
+            </div>
+          </div>
+
+          <div class="seg-grid three" id="proxy-mode-grid">
+            <button class="seg-btn purple active" data-pmode="rule" type="button">规则模式</button>
+            <button class="seg-btn purple" data-pmode="global" type="button">全局模式</button>
+            <button class="seg-btn purple" data-pmode="direct" type="button">直连模式</button>
+          </div>
+
+          <button class="btn btn-purple btn-block" id="btn-open-import" type="button" style="margin-bottom:8px;">+ 添加规则源 / 导入配置</button>
+          <div class="btn-row">
+            <button class="btn" id="btn-oc-restart" type="button" style="flex:1;">重启内核</button>
+            <button class="btn" id="btn-open-metacube" type="button" style="flex:1;">MetaCubeXD</button>
+          </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="chip purple" id="oc-ver-chip">Mihomo 运行中</span>
-          <button class="switch on purple" id="sw-oc-main" type="button" aria-label="启停智能分流"></button>
+
+        <!-- Saved Rule Sources List -->
+        <div class="card surface">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              已保存规则源
+            </div>
+            <button class="btn btn-sm btn-primary" id="btn-add-sub-2" type="button">添加 / 上传</button>
+          </div>
+          <div id="sub-list"></div>
+          <p class="muted" style="margin:10px 0 0;">若远程规则源受当前网络环境限制无法直连拉取，可先在手机或电脑保存 .yaml 配置文件，再切回 F50 热点点「添加 / 上传」本地推送生效。</p>
         </div>
       </div>
 
-      <div class="seg-grid three" id="proxy-mode-grid">
-        <button class="seg-btn purple active" data-pmode="rule" type="button">规则模式</button>
-        <button class="seg-btn purple" data-pmode="global" type="button">全局模式</button>
-        <button class="seg-btn purple" data-pmode="direct" type="button">直连模式</button>
-      </div>
+      <div class="proxy-desktop-right">
+        <!-- Strategy Groups & Live Outbound Selector -->
+        <div class="card surface">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              策略组与出口线路
+            </div>
+            <div class="btn-row" style="gap:6px;">
+              <button class="btn btn-sm" id="btn-pick-fastest" type="button">一键选最快</button>
+              <button class="btn btn-sm btn-primary" id="btn-test-group" type="button">一键全组测速</button>
+            </div>
+          </div>
 
-      <button class="btn btn-purple btn-block" id="btn-open-import" type="button" style="margin-bottom:8px;">+ 添加规则源 / 导入配置</button>
-      <div class="btn-row">
-        <button class="btn" id="btn-oc-restart" type="button" style="flex:1;">重启内核</button>
-        <button class="btn" id="btn-open-metacube" type="button" style="flex:1;">MetaCubeXD</button>
-      </div>
-    </div>
+          <!-- Group Tabs -->
+          <div class="pill-scroll" id="proxy-group-pills"></div>
 
-    <!-- Strategy Groups & Live Outbound Selector -->
-    <div class="card surface">
-      <div class="card-head">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          策略组与出口线路
+          <!-- Latency Test Target Pills -->
+          <div class="pill-scroll" id="test-target-pills"></div>
+
+          <!-- Outbound Grid -->
+          <div class="node-grid" id="proxy-node-grid"></div>
+          <p class="muted hidden" id="proxy-hidden-hint" style="margin:9px 0 0;"></p>
         </div>
-        <button class="btn btn-sm btn-primary" id="btn-test-group" type="button">一键全组测速</button>
       </div>
-
-      <!-- Group Tabs -->
-      <div class="pill-scroll" id="proxy-group-pills"></div>
-
-      <!-- Latency Test Target Pills -->
-      <div class="pill-scroll" id="test-target-pills"></div>
-
-      <!-- Outbound Grid -->
-      <div class="node-grid" id="proxy-node-grid"></div>
-    </div>
-
-    <!-- Saved Rule Sources List -->
-    <div class="card surface">
-      <div class="card-head">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          已保存规则源
-        </div>
-        <button class="btn btn-sm btn-primary" id="btn-add-sub-2" type="button">添加 / 上传</button>
-      </div>
-      <div id="sub-list"></div>
-      <p class="muted" style="margin:10px 0 0;">若远程规则源受当前网络环境限制无法直连拉取，可先在手机或电脑保存 .yaml 配置文件，再切回 F50 热点点「添加 / 上传」本地推送生效。</p>
     </div>
   </section>
 
@@ -815,107 +947,127 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
       <button class="sub-tab" data-netsub="sms" type="button">SIM 卡短信验证码</button>
     </div>
 
-    <div id="net-panel-wan">
-      <!-- 3-Node Visual Network Topology -->
-      <div class="card surface topo-card">
-        <div class="topo-row">
-          <div class="topo-node">
-            <div class="topo-circle">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
-            </div>
-            <div class="topo-name" id="topo-wan-name">中国联通</div>
-            <div class="topo-meta" id="topo-wan-meta">5G SA · n78</div>
-          </div>
-          <div class="topo-link" id="topo-link-l"></div>
-          <div class="topo-node">
-            <div class="topo-mini-f50">
-              <div class="topo-mini-visor">
-                <div class="topo-mini-dots">
-                  <i id="topo-led-w" style="background:#f59e0b;"></i>
-                  <i id="topo-led-n" style="background:#a855f7;"></i>
-                </div>
-                <div class="topo-mini-5g"></div>
+    <div id="net-panel-wan" class="net-desktop-grid">
+      <div class="net-desktop-left">
+        <!-- 3-Node Visual Network Topology -->
+        <div class="card surface topo-card">
+          <div class="topo-row">
+            <div class="topo-node">
+              <div class="topo-circle">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
               </div>
-              <div class="topo-mini-n">N</div>
+              <div class="topo-name" id="topo-wan-name">中国联通</div>
+              <div class="topo-meta" id="topo-wan-meta">5G SA · n78</div>
             </div>
-            <div class="topo-name">F50 Pro</div>
-            <div class="topo-meta">OpenWrt</div>
+            <div class="topo-link" id="topo-link-l"></div>
+            <div class="topo-node">
+              <div class="topo-mini-f50">
+                <div class="topo-mini-visor">
+                  <div class="topo-mini-dots">
+                    <i id="topo-led-w" style="background:#f59e0b;"></i>
+                    <i id="topo-led-n" style="background:#a855f7;"></i>
+                  </div>
+                  <div class="topo-mini-5g"></div>
+                </div>
+                <div class="topo-mini-n">N</div>
+              </div>
+              <div class="topo-name">F50 Pro</div>
+              <div class="topo-meta">OpenWrt</div>
+            </div>
+            <div class="topo-link" id="topo-link-r"></div>
+            <div class="topo-node">
+              <div class="topo-circle">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              </div>
+              <div class="topo-name">在线设备</div>
+              <div class="topo-meta" id="topo-cli-meta">3 台</div>
+            </div>
           </div>
-          <div class="topo-link" id="topo-link-r"></div>
-          <div class="topo-node">
-            <div class="topo-circle">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        </div>
+
+        <!-- 4-SIM Matrix -->
+        <div class="card surface" id="card-sim-matrix">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 14h6M9 10h6M12 10v8"/></svg>
+              4 路 SIM 卡槽矩阵
             </div>
-            <div class="topo-name">在线设备</div>
-            <div class="topo-meta" id="topo-cli-meta">3 台</div>
+            <div class="btn-row">
+              <button class="btn btn-sm" id="btn-probe-sims" type="button">探测卡槽</button>
+              <button class="btn btn-sm" id="btn-reset-modem" type="button">重置基带</button>
+            </div>
+          </div>
+          <div class="sim-grid" id="sim-grid"></div>
+          <p class="muted" style="margin:10px 0 0;">提示：左侧实体卡托正反两面均可放卡，单张实体 SIM 卡请放上卡位，点击「外置 SIM 1（卡 4）」设为默认主卡。</p>
+        </div>
+
+        <!-- 5G RF Details -->
+        <div class="card surface" id="card-rf-signal">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg>
+              5G / 4G 射频与小区详情
+            </div>
+            <span class="chip green" id="rf-badge">5G SA · n78</span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-box well">
+              <div class="stat-k">RSRP 参考信号接收功率</div>
+              <div class="stat-v" id="rf-rsrp">-68.2 dBm</div>
+              <div class="stat-bar"><div class="stat-bar-fill" id="bar-rsrp" style="width:82%;background:var(--green)"></div></div>
+            </div>
+            <div class="stat-box well">
+              <div class="stat-k">SINR 信噪比 / RSRQ</div>
+              <div class="stat-v" id="rf-sinr">21.4 dB / -10.5 dB</div>
+              <div class="stat-bar"><div class="stat-bar-fill" id="bar-sinr" style="width:76%;background:var(--cyan)"></div></div>
+            </div>
+            <div class="stat-box well">
+              <div class="stat-k">频段 · 带宽 · PCI</div>
+              <div class="stat-v" id="rf-band" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">n78 · 100MHz · PCI 312</div>
+            </div>
+            <div class="stat-box well">
+              <div class="stat-k">协商速率（非实测上限）</div>
+              <div class="stat-v" id="rf-qos">1000 / 100 Mbps</div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- 4-SIM Matrix -->
-      <div class="card surface" id="card-sim-matrix">
-        <div class="card-head">
-          <div class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 14h6M9 10h6M12 10v8"/></svg>
-            4 路 SIM 卡槽矩阵
+      <div class="net-desktop-right">
+        <!-- 5G Pitfall Audit & One-Tap Self-Healing Card -->
+        <div class="card surface" id="card-net-audit">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              5G 避坑体检与一键自愈
+            </div>
+            <span class="chip" id="audit-summary-chip">等待体检</span>
           </div>
+          <div class="audit-list" id="audit-list"></div>
           <div class="btn-row">
-            <button class="btn btn-sm" id="btn-probe-sims" type="button">探测卡槽</button>
-            <button class="btn btn-sm" id="btn-reset-modem" type="button">重置基带</button>
+            <button class="btn btn-primary" id="btn-apply-opt" type="button" style="flex:1;">一键修复全部 5G 暗坑</button>
+            <button class="btn btn-danger hidden" id="btn-rollback-opt" type="button">回滚</button>
           </div>
-        </div>
-        <div class="sim-grid" id="sim-grid"></div>
-        <p class="muted" style="margin:10px 0 0;">提示：左侧实体卡托正反两面均可放卡，单张实体 SIM 卡请放上卡位，点击「外置 SIM 1（卡 4）」设为默认主卡。</p>
-      </div>
-
-      <!-- 5G RF Details -->
-      <div class="card surface" id="card-rf-signal">
-        <div class="card-head">
-          <div class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg>
-            5G / 4G 射频与小区详情
-          </div>
-          <span class="chip green" id="rf-badge">5G SA · n78</span>
-        </div>
-        <div class="stat-grid">
-          <div class="stat-box well">
-            <div class="stat-k">RSRP 参考信号接收功率</div>
-            <div class="stat-v" id="rf-rsrp">-68.2 dBm</div>
-            <div class="stat-bar"><div class="stat-bar-fill" id="bar-rsrp" style="width:82%;background:var(--green)"></div></div>
-          </div>
-          <div class="stat-box well">
-            <div class="stat-k">SINR 信噪比 / RSRQ</div>
-            <div class="stat-v" id="rf-sinr">21.4 dB / -10.5 dB</div>
-            <div class="stat-bar"><div class="stat-bar-fill" id="bar-sinr" style="width:76%;background:var(--cyan)"></div></div>
-          </div>
-          <div class="stat-box well">
-            <div class="stat-k">频段 · 带宽 · PCI</div>
-            <div class="stat-v" id="rf-band" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">n78 · 100MHz · PCI 312</div>
-          </div>
-          <div class="stat-box well">
-            <div class="stat-k">协商速率（非实测上限）</div>
-            <div class="stat-v" id="rf-qos">1000 / 100 Mbps</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Wi-Fi Repeater -->
-      <div class="card surface" id="card-repeater">
-        <div class="card-head">
-          <div class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
-            酒店 / 公司 Wi-Fi 中继
-          </div>
-          <span class="chip" id="rep-status-chip">未连接上级</span>
+          <p class="muted" style="margin:9px 0 0;">写入前自动备份原配置到本地，覆盖：关闭 LAN IPv6 RA/DHCPv6/NDP、双端 AAAA 过滤、国内 DNS（223.5.5.5/119.29.29.29）与 0.0.0.0 假节点永久覆写钩子、清 /tmp/openclash.change 状态标记与降发热组合。</p>
         </div>
 
-        <div id="rep-connected-box" class="list-row hidden" style="margin-bottom:12px;border-color:rgba(6,182,212,0.4);background:rgba(6,182,212,0.09);">
-          <div class="list-main">
-            <div class="list-title" id="rep-conn-ssid">已中继</div>
-            <div class="list-sub mono" id="rep-conn-ip"></div>
+        <!-- Wi-Fi Repeater -->
+        <div class="card surface" id="card-repeater">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.4" fill="currentColor" stroke="none"/></svg>
+              酒店 / 公司 Wi-Fi 中继
+            </div>
+            <span class="chip" id="rep-status-chip">未连接上级</span>
           </div>
-          <button class="btn btn-sm btn-danger" id="btn-rep-disconnect" type="button">断开中继</button>
-        </div>
+
+          <div id="rep-connected-box" class="list-row hidden" style="margin-bottom:12px;border-color:rgba(6,182,212,0.4);background:rgba(6,182,212,0.09);">
+            <div class="list-main">
+              <div class="list-title" id="rep-conn-ssid">已中继</div>
+              <div class="list-sub mono" id="rep-conn-ip"></div>
+            </div>
+            <button class="btn btn-sm btn-danger" id="btn-rep-disconnect" type="button">断开中继</button>
+          </div>
 
         <!-- Remembered uplink Wi-Fi profiles + auto-select (ubus f50pro-wifi-profiles, scripts/wifi-profiles module) -->
         <div id="wp-section" class="hidden">
@@ -934,19 +1086,21 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
           <div class="list-sub" id="wp-error" style="margin-top:4px;color:var(--warn,#f59e0b);"></div>
         </div>
 
-        <label class="field-lbl">上网出口优先级（无感热切，不断手机连接）</label>
-        <div class="seg-grid" id="route-mode-grid">
-          <button class="seg-btn active" data-mode="cell_first" type="button">流量卡优先</button>
-          <button class="seg-btn" data-mode="wifi_first" type="button">Wi-Fi 中继优先</button>
-          <button class="seg-btn" data-mode="wifi_only" type="button">仅 Wi-Fi 中继</button>
-          <button class="seg-btn" data-mode="cell_only" type="button">纯 5G 流量</button>
-        </div>
 
-        <div class="btn-row" style="margin-bottom:10px;">
-          <button class="btn btn-primary btn-block" id="btn-scan-wifi" type="button">扫描周围 2.4G / 5G Wi-Fi</button>
+          <label class="field-lbl">上网出口优先级（无感热切，不断手机连接）</label>
+          <div class="seg-grid" id="route-mode-grid">
+            <button class="seg-btn active" data-mode="cell_first" type="button">流量卡优先</button>
+            <button class="seg-btn" data-mode="wifi_first" type="button">Wi-Fi 中继优先</button>
+            <button class="seg-btn" data-mode="wifi_only" type="button">仅 Wi-Fi 中继</button>
+            <button class="seg-btn" data-mode="cell_only" type="button">纯 5G 流量</button>
+          </div>
+
+          <div class="btn-row" style="margin-bottom:10px;">
+            <button class="btn btn-primary btn-block" id="btn-scan-wifi" type="button">扫描周围 2.4G / 5G Wi-Fi</button>
+          </div>
+          <div id="wifi-scan-list"></div>
+          <p class="muted" style="margin:10px 0 0;">内置 25 秒防失联守护：离开酒店或密码输错时，约 25 秒自动拉回纯热点。</p>
         </div>
-        <div id="wifi-scan-list"></div>
-        <p class="muted" style="margin:10px 0 0;">内置 25 秒防失联守护：离开酒店或密码输错时，约 25 秒自动拉回纯热点。</p>
       </div>
       <!-- Tailscale Mesh VPN (luci-app-tailscale-community ubus object) -->
       <div class="card surface hidden" id="card-tailscale">
@@ -1013,90 +1167,133 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
 
   <!-- ===================== TAB 4: 设置 ===================== -->
   <section class="tab-panel" id="tab-device">
-    <div class="card surface">
-      <div class="card-head">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
-          本机热点与扫码分享
+    <div class="device-desktop-grid">
+      <div class="device-desktop-left">
+        <div class="card surface">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+              本机热点与扫码分享
+            </div>
+            <button class="btn btn-sm btn-primary" id="btn-show-qr-2" type="button">亮二维码</button>
+          </div>
+          <div class="field-group">
+            <label class="field-lbl" for="inp-ap-ssid">Wi-Fi 热点名称（SSID）</label>
+            <input class="input" id="inp-ap-ssid" type="text" placeholder="F50Pro-OpenWrt" />
+          </div>
+          <div class="field-group">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+              <label class="field-lbl" for="inp-ap-pass" style="margin-bottom:0;">Wi-Fi 密码（至少 8 位）</label>
+              <button class="btn btn-sm" id="btn-toggle-ap-pass" type="button" style="min-height:28px;padding:0 10px;font-size:11.5px;">显示</button>
+            </div>
+            <input class="input mono" id="inp-ap-pass" type="password" placeholder="输入新密码" />
+          </div>
+          <button class="btn btn-primary btn-block" id="btn-save-ap" type="button">保存热点配置（生效时手机会短断重连）</button>
         </div>
-        <button class="btn btn-sm btn-primary" id="btn-show-qr-2" type="button">亮二维码</button>
-      </div>
-      <div class="field-group">
-        <label class="field-lbl" for="inp-ap-ssid">Wi-Fi 热点名称（SSID）</label>
-        <input class="input" id="inp-ap-ssid" type="text" placeholder="F50Pro-OpenWrt" />
-      </div>
-      <div class="field-group">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
-          <label class="field-lbl" for="inp-ap-pass" style="margin-bottom:0;">Wi-Fi 密码（至少 8 位）</label>
-          <button class="btn btn-sm" id="btn-toggle-ap-pass" type="button" style="height:24px;padding:0 9px;font-size:11px;">显示</button>
-        </div>
-        <input class="input mono" id="inp-ap-pass" type="password" placeholder="输入新密码" />
-      </div>
-      <button class="btn btn-primary btn-block" id="btn-save-ap" type="button">保存热点配置（生效时手机会短断重连）</button>
-    </div>
 
-    <div class="card surface" id="card-led-lab">
-      <div class="card-head">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
-          双灯试灯台 &amp; 机身按键速查
-        </div>
-      </div>
-      <label class="field-lbl">Wi-Fi 指示灯颜色</label>
-      <div class="swatch-row" id="swatches-wifi"></div>
-      <label class="field-lbl">信号指示灯颜色</label>
-      <div class="swatch-row" id="swatches-net"></div>
-      <label class="field-lbl">闪烁节奏</label>
-      <div class="swatch-row" id="swatches-eff"></div>
-      <button class="btn btn-block" id="btn-preview-led" type="button">在机身试亮 4 秒</button>
-      <div class="divider"></div>
-      <div class="muted">
-        <b>侧边小红键盲操速查：</b><br/>
-        • 短按 1 下：切 SIM 卡 &nbsp;|&nbsp; 连按 2 下：启停智能分流（紫/绿灯） &nbsp;|&nbsp; 连按 3 下：5G ⇄ 中继热切<br/>
-        • 长按 5 秒：OpenWrt ⇄ 原厂 Android 双系统互切<br/>
-        • <b style="color:var(--red);">顶部 Reset 小孔切勿乱戳</b>（顶 2 秒会清空配置），卡死拔线等 5 秒重插即可。
-      </div>
-    </div>
-
-    <div class="card surface" id="card-addons">
-      <div class="card-head">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-          系统扩展模块
-        </div>
-        <button class="btn btn-sm" id="btn-load-addons" type="button">刷新列表</button>
-      </div>
-      <div id="addons-list"></div>
-    </div>
-
-    <div class="card surface">
-      <div class="card-head">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          偏好备份与系统控制
+        <div class="card surface" id="card-led-lab">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+              双灯试灯台 &amp; 机身按键速查
+            </div>
+          </div>
+          <label class="field-lbl">Wi-Fi 指示灯颜色</label>
+          <div class="swatch-row" id="swatches-wifi"></div>
+          <label class="field-lbl">信号指示灯颜色</label>
+          <div class="swatch-row" id="swatches-net"></div>
+          <label class="field-lbl">闪烁节奏</label>
+          <div class="swatch-row" id="swatches-eff"></div>
+          <button class="btn btn-block" id="btn-preview-led" type="button">在机身试亮 4 秒</button>
+          <div class="divider"></div>
+          <div class="muted">
+            <b>侧边小红键盲操速查：</b><br/>
+            • 短按 1 下：切 SIM 卡 &nbsp;|&nbsp; 连按 2 下：启停智能分流（紫/绿灯） &nbsp;|&nbsp; 连按 3 下：5G ⇄ 中继热切<br/>
+            • 长按 5 秒：OpenWrt ⇄ 原厂 Android 双系统互切<br/>
+            • <b style="color:var(--red);">顶部 Reset 小孔切勿乱戳</b>（顶 2 秒会清空配置），卡死拔线等 5 秒重插即可。
+          </div>
         </div>
       </div>
 
-      <div class="btn-row" style="margin-bottom:10px;">
-        <button class="btn" id="btn-export-pref" type="button" style="flex:1;">导出偏好 JSON</button>
-        <button class="btn" id="btn-import-pref" type="button" style="flex:1;">导入偏好 JSON</button>
-        <input type="file" id="file-import-pref" accept="application/json,.json" class="hidden" />
-      </div>
+      <div class="device-desktop-right">
+        <div class="card surface" id="card-addons">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              系统扩展模块
+            </div>
+            <button class="btn btn-sm" id="btn-load-addons" type="button">刷新列表</button>
+          </div>
+          <div id="addons-list"></div>
+        </div>
 
-      <div class="btn-row" style="margin-bottom:10px;">
-        <button class="btn" id="btn-open-luci" type="button" style="flex:1;">打开原版 LuCI 后台</button>
-        <button class="btn" id="btn-admin-pass" type="button" style="flex:1;">修改管理密码</button>
-      </div>
+        <div class="card surface" id="card-suite-update">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              软件更新与加速镜像
+            </div>
+            <span class="upd-ver-pill mono" id="upd-cur-ver">v1.9.0</span>
+          </div>
 
-      <div class="btn-row">
-        <button class="btn btn-danger" id="btn-reboot" type="button" style="flex:1;">重启 OpenWrt</button>
-        <button class="btn btn-danger" id="btn-switch-android" type="button" style="flex:1;">切回原厂 Android</button>
-      </div>
+          <div class="upd-new-banner hidden" id="upd-new-banner">
+            <div class="upd-new-head">
+              <span class="upd-dot" aria-hidden="true"></span>
+              <span id="upd-new-title">发现新版本</span>
+            </div>
+            <div class="muted" id="upd-new-sub" style="margin-bottom:9px;">支持通过当前镜像前缀加速获取新版控制台或客户端</div>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-primary" id="btn-upd-download" type="button" style="flex:1;">前往加速下载</button>
+              <button class="btn btn-sm" id="btn-upd-copy-banner" type="button" style="flex:1;">复制升级命令</button>
+            </div>
+          </div>
 
-      <div class="divider"></div>
-      <div class="muted" style="text-align:center;">
-        添加到桌面：iPhone Safari「分享 → 添加到主屏幕」/ 安卓 Chrome「添加到主屏幕」，免侧载全屏使用。<br/>
-        第三方 OpenWrt 便携伴侣面板 · 与中兴通讯（ZTE）官方无关
+          <div class="field-group" style="margin-bottom:4px;">
+            <label class="field-lbl" for="inp-upd-mirror">GitHub 加速镜像前缀（留空直连，支持自动清理粘贴后缀）</label>
+            <input class="input mono" id="inp-upd-mirror" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空直连 GitHub，国内推荐 https://ghfast.top/" />
+          </div>
+          <div class="upd-preset-row">
+            <button class="upd-preset-btn" id="btn-upd-preset-direct" data-upd-mirror="" type="button">直连 GitHub</button>
+            <button class="upd-preset-btn" id="btn-upd-preset-ghfast" data-upd-mirror="https://ghfast.top/" type="button">国内加速 ghfast.top</button>
+          </div>
+
+          <div class="btn-row" id="upd-action-row">
+            <button class="btn btn-primary" id="btn-upd-check" type="button" style="flex:1;">检查更新</button>
+            <button class="btn" id="btn-upd-copy-cmd" type="button" style="flex:1;">复制一键升级命令</button>
+          </div>
+          <div class="upd-status" id="upd-status-msg">支持 3 路容错探测；纯局域网无外网环境静默跳过，不会卡顿或弹窗打扰。</div>
+        </div>
+
+        <div class="card surface">
+          <div class="card-head">
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              偏好备份与系统控制
+            </div>
+          </div>
+
+          <div class="btn-row" style="margin-bottom:10px;">
+            <button class="btn" id="btn-export-pref" type="button" style="flex:1;">导出偏好 JSON</button>
+            <button class="btn" id="btn-import-pref" type="button" style="flex:1;">导入偏好 JSON</button>
+            <input type="file" id="file-import-pref" accept="application/json,.json" class="hidden" />
+          </div>
+
+          <div class="btn-row" style="margin-bottom:10px;">
+            <button class="btn btn-block" id="btn-open-luci" type="button">打开原版 LuCI 后台</button>
+            <button class="btn btn-block" id="btn-admin-pass" type="button">修改管理密码</button>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-danger" id="btn-reboot" type="button" style="flex:1;">重启 OpenWrt</button>
+            <button class="btn btn-danger" id="btn-switch-android" type="button" style="flex:1;">切回原厂 Android</button>
+          </div>
+
+          <div class="divider"></div>
+          <div class="muted" style="text-align:center;">
+            添加到桌面：iPhone Safari「分享 → 添加到主屏幕」/ 安卓 Chrome「添加到主屏幕」，免侧载全屏使用。<br/>
+            第三方 OpenWrt 便携伴侣面板 · 与中兴通讯（ZTE）官方无关
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -1117,6 +1314,7 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
         <span>网络与卡</span>
       </button>
       <button class="tab-btn" data-tab="device" type="button">
+        <span class="tab-badge-dot hidden" id="tab-device-dot" aria-label="发现新版本"></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>设置</span>
       </button>
@@ -1193,7 +1391,7 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
         <textarea class="input mono" id="inp-yaml-text" rows="6" placeholder="支持完整 Mihomo/Clash YAML，或每行一条标准配置链接（浏览器本地自动编译，不经过第三方服务器）"></textarea>
       </div>
       <button class="btn btn-purple btn-block" id="btn-upload-yaml" type="button">编译并推送到路由器生效</button>
-      <p class="muted" style="margin:8px 0 0;">全部解析与格式转换均在本地浏览器完成，绝不经过第三方转换服务；远程源无法直连时可先保存本地 YAML 秒推。</p>
+      <p class="muted" style="margin:8px 0 0;">纯本地解析与转换（不经过第三方服务器）；推送前自动补齐国内 DNS（223.5.5.5 / 119.29.29.29）、剔除 0.0.0.0 / 127.0.0.1 假节点，并自动清理 /tmp/openclash.change 状态标记防空跑。</p>
     </div>
   </div>
 </div>
@@ -1533,13 +1731,137 @@ const ROUTE_LABEL = { cell_first: "流量卡优先", wifi_first: "Wi-Fi 中继�
 const PMODE_LABEL = { rule: "规则模式", global: "全局模式", direct: "直连模式" };
 const TEST_TARGETS = [
   { id: "gstatic", label: "通用连通", url: "http://www.gstatic.com/generate_204" },
-  { id: "github",  label: "GitHub",  url: "https://github.com" },
-  { id: "ai",      label: "AI 服务",  url: "https://chatgpt.com" },
+  { id: "github",  label: "GitHub",  url: "https://github.com/favicon.ico" },
+  { id: "ai",      label: "AI 服务",  url: "https://chatgpt.com/cdn-cgi/trace" },
   { id: "media",   label: "国际影音", url: "https://www.youtube.com/generate_204" },
-  { id: "social",  label: "国际社媒", url: "https://x.com" },
-  { id: "stream",  label: "流媒体",   url: "https://www.netflix.com" },
+  { id: "social",  label: "国际社媒", url: "https://x.com/favicon.ico" },
+  { id: "stream",  label: "流媒体",   url: "https://www.netflix.com/title/81280792" },
 ];
 const STORE_KEY = "f50pro_web_prefs_v4";
+const OPT_BACKUP_KEY = "f50pro_net_opt_backup_v1";
+const SUITE_VERSION = "1.9.0";
+const GITHUB_REPO = "qq2519157/f50pro-suite"; // fork: pull updates from our own releases, not upstream
+const UPDATE_PRESET_MIRROR = "https://ghfast.top/";
+const UPDATE_SILENT_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const OPENCLASH_HOOK_PATH = "/etc/openclash/custom/openclash_custom_overwrite.sh";
+const OPENCLASH_CHANGE_MARKER = "/tmp/openclash.change";
+
+const DOMESTIC_DEFAULT_NS = ["223.5.5.5", "119.29.29.29"];
+const DOMESTIC_PROXY_NS = [
+  "223.5.5.5",
+  "119.29.29.29",
+  "https://dns.alidns.com/dns-query",
+  "https://doh.pub/dns-query",
+];
+
+const OPENCLASH_OVERWRITE_HOOK_SCRIPT = `#!/bin/sh
+# F50 Pro OpenClash permanent overwrite hook:
+# 1. Prevents China 5G DNS deadlock by ensuring domestic default/proxy-server-nameserver + respect-rules
+# 2. Removes blackholed doh.dns.sb from fallback & nameserver lists
+# 3. Strips bogus 0.0.0.0 / 127.0.0.1 / 127.x / localhost / ::1 fake nodes from proxies & groups
+# 4. Tightens url-test / fallback / load-balance interval to 300s (5 min) with lazy:true & tolerance:80
+CONFIG_FILE="$1"
+[ -f "$CONFIG_FILE" ] || exit 0
+command -v ruby >/dev/null 2>&1 || exit 0
+
+ruby -ryaml -E UTF-8 -e '
+  path = ARGV[0]
+  cfg = YAML.load_file(path)
+  exit 0 unless cfg.is_a?(Hash)
+
+  def bogus_server?(srv)
+    s = srv.to_s.strip.downcase.gsub(/\\A\\[|\\]\\z/, "")
+    return true if ["0.0.0.0", "127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1"].include?(s)
+    return true if s.start_with?("127.")
+    false
+  end
+
+  cfg["dns"] ||= {}
+  if cfg["dns"].is_a?(Hash)
+    existing_def = cfg["dns"]["default-nameserver"].is_a?(Array) ? cfg["dns"]["default-nameserver"].map(&:to_s) : []
+    cfg["dns"]["default-nameserver"] = (["223.5.5.5", "119.29.29.29"] + existing_def).uniq
+    cfg["dns"]["proxy-server-nameserver"] = [
+      "223.5.5.5",
+      "119.29.29.29",
+      "https://dns.alidns.com/dns-query",
+      "https://doh.pub/dns-query"
+    ]
+    cfg["dns"]["respect-rules"] = true
+    ["fallback", "nameserver"].each do |k|
+      if cfg["dns"][k].is_a?(Array)
+        cfg["dns"][k].reject! { |u| u.to_s.include?("doh.dns.sb") }
+      end
+    end
+  end
+
+  if cfg["proxies"].is_a?(Array)
+    bogus = cfg["proxies"]
+      .select { |p| p.is_a?(Hash) && bogus_server?(p["server"]) }
+      .map { |p| p["name"] }
+      .compact
+    real_proxies = cfg["proxies"].reject { |p| p.is_a?(Hash) && bogus_server?(p["server"]) }
+    cfg["proxies"] = real_proxies unless real_proxies.empty?
+
+    if cfg["proxy-groups"].is_a?(Array)
+      cfg["proxy-groups"].each do |g|
+        next unless g.is_a?(Hash) && g["proxies"].is_a?(Array)
+        unless bogus.empty?
+          filtered = g["proxies"].reject { |n| bogus.include?(n) }
+          g["proxies"] = filtered unless filtered.empty?
+        end
+        gtype = g["type"].to_s
+        if ["url-test", "fallback", "load-balance"].include?(gtype)
+          if g["interval"].to_i > 300 || g["interval"].nil? || g["interval"].to_i <= 0
+            g["interval"] = 300
+          end
+          g["lazy"] = true
+          g["tolerance"] = 80 if gtype == "url-test"
+        end
+      end
+    end
+  end
+
+  File.write(path, YAML.dump(cfg))
+' "$CONFIG_FILE"
+`;
+
+function isBogusProxyServer(server) {
+  const s = String(server || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!s) return false;
+  if (s === "0.0.0.0" || s === "127.0.0.1" || s === "localhost" || s === "::1" || s === "0:0:0:0:0:0:0:1") return true;
+  if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(s)) return true;
+  return false;
+}
+
+function isInfoBannerNode(name) {
+  const s = String(name || "").toLowerCase();
+  return /(官网|剩余|到期|套餐|过期|流量|重置|traffic|expire|update|地址|通知)/.test(s);
+}
+
+function shouldSuggestExternalSim(snap) {
+  if (!snap || (!snap.caps?.keys && !snap.caps?.dash)) return false;
+  if (snap.activeCard !== 0 && snap.activeCard !== 1) return false;
+  const ext1 = Array.isArray(snap.simCards) ? snap.simCards.find((c) => c.cardId === 4) : null;
+  if (!snap.cellularOnline) return true;
+  if (ext1 && ext1.isValid) return true;
+  return false;
+}
+
+function makeEmptyNetworkAudit() {
+  return {
+    available: false,
+    lanIPv6Disabled: false,
+    aaaaFiltered: false,
+    lowHeatSpeedEnabled: false,
+    autoUpdateEnabled: false,
+    overwriteHookInstalled: false,
+    changeMarkerClear: true,
+    dnsmasqSection: "",
+    items: [],
+    passedCount: 0,
+    issueCount: 0,
+  };
+}
 
 function esc(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -1666,6 +1988,7 @@ function makeEmptySnapshot() {
     repeaterConnected: false,
     repeaterSSID: "",
     repeaterIP: "",
+    networkAudit: makeEmptyNetworkAudit(),
   };
 }
 
@@ -1689,6 +2012,7 @@ const app = {
   testTargetId: "gstatic",
   isTestingGroup: false,
   isTogglingProxy: false,
+  isApplyingOpt: false,
   sms: [],
   ts: makeEmptyTailscale(),
   wp: makeEmptyWifiProfiles(),
@@ -1698,6 +2022,18 @@ const app = {
   activeTab: "overview",
   netSubTab: "wan",
   theme: "auto",
+  updateMirror: "",
+  lastUpdateCheckTs: 0,
+  updateState: {
+    checking: false,
+    checked: false,
+    hasUpdate: false,
+    latestTag: "",
+    downloadUrl: "",
+    releaseUrl: "",
+    statusText: "",
+    statusKind: "muted",
+  },
   ledPickWifi: "cyan",
   ledPickNet: "purple",
   ledPickEff: "solid",
@@ -1721,6 +2057,8 @@ function loadPrefs() {
     if (typeof p.sid === "string" && p.sid) app.sid = p.sid;
     if (p.rememberPass && typeof p.password === "string") { app.rememberPass = true; app.password = p.password; }
     if (["light","dark","auto"].includes(p.theme)) app.theme = p.theme;
+    if (typeof p.updateMirror === "string") app.updateMirror = p.updateMirror;
+    if (typeof p.lastUpdateCheckTs === "number" && isFinite(p.lastUpdateCheckTs)) app.lastUpdateCheckTs = p.lastUpdateCheckTs;
   } catch (_) {}
 }
 
@@ -1730,8 +2068,463 @@ function savePrefs() {
       host: app.host, username: app.username, sid: app.sid,
       rememberPass: app.rememberPass, password: app.rememberPass ? app.password : "",
       theme: app.theme,
+      updateMirror: app.updateMirror,
+      lastUpdateCheckTs: app.lastUpdateCheckTs,
     }));
   } catch (_) {}
+}
+
+/* ---------- Magpie-Style Auto-Updater (Mirror Validation + SemVer + 3-Way Fault-Tolerant Probe) ---------- */
+function validateAndNormalizeMirror(raw) {
+  let s = String(raw ?? "").trim();
+  if (!s) return { prefix: "", error: null };
+  if (/[\s'"`$;|&<>\\]/.test(s)) {
+    return { prefix: "", error: "镜像地址不能包含空格或 Shell 特殊字符（如 ; | & $ ` 引号）" };
+  }
+  if (!/^https?:\/\//i.test(s)) {
+    s = "https://" + s;
+  }
+  const lower = s.toLowerCase();
+  const tails = [
+    "https://github.com",
+    "http://github.com",
+    "https://raw.githubusercontent.com",
+    "http://raw.githubusercontent.com",
+  ];
+  for (const tail of tails) {
+    const idx = lower.indexOf(tail);
+    if (idx > 0) {
+      s = s.slice(0, idx);
+      break;
+    }
+  }
+  if (!s.endsWith("/")) s += "/";
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "http:" && u.protocol !== "https:") {
+      return { prefix: "", error: "镜像前缀仅支持 http:// 或 https://" };
+    }
+    const host = (u.hostname || "").toLowerCase();
+    if (!host || (!host.includes(".") && host !== "localhost" && !host.includes(":"))) {
+      return { prefix: "", error: "镜像前缀格式无效，示例：https://ghfast.top/" };
+    }
+    if (host === "github.com" || host === "raw.githubusercontent.com") {
+      return { prefix: "", error: "直连 GitHub 请直接留空，无需填写 github.com" };
+    }
+    return { prefix: s, error: null };
+  } catch (_) {
+    return { prefix: "", error: "镜像前缀格式无效，示例：https://ghfast.top/" };
+  }
+}
+
+function wrapGitHubUrl(url, mirrorPrefix) {
+  const cleanUrl = String(url || "").trim();
+  const prefix = String(mirrorPrefix || "").trim();
+  if (!prefix) return cleanUrl;
+  if (/^https:\/\/(?:github\.com|raw\.githubusercontent\.com)\//i.test(cleanUrl)) {
+    return prefix + cleanUrl;
+  }
+  return cleanUrl;
+}
+
+function extractReleaseTagFromText(text) {
+  const m = String(text || "").match(/\/releases\/tag\/([A-Za-z0-9._-]+)/);
+  return m ? m[1] : null;
+}
+
+function parseSemVerTuple(ver) {
+  let s = String(ver ?? "").trim();
+  if (!s) return null;
+  if (s.startsWith("v") || s.startsWith("V")) s = s.slice(1);
+  s = s.split("-")[0].split("+")[0].trim();
+  if (!s) return null;
+  const parts = s.split(".");
+  if (!parts.length) return null;
+  const nums = [];
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    nums.push(Number(p));
+  }
+  return nums;
+}
+
+function isVersionNewer(candidate, current) {
+  const ca = parseSemVerTuple(candidate);
+  const cu = parseSemVerTuple(current);
+  if (!ca || !cu) return false;
+  const n = Math.max(ca.length, cu.length);
+  for (let i = 0; i < n; i++) {
+    const a = i < ca.length ? ca[i] : 0;
+    const b = i < cu.length ? cu[i] : 0;
+    if (a !== b) return a > b;
+  }
+  return false;
+}
+
+function sanitizeShellHost(host) {
+  const raw = String(host || "").trim();
+  if (!raw || !/^[A-Za-z0-9.:\[\]-]{1,128}$/.test(raw)) return "192.168.77.1";
+  return raw;
+}
+
+function buildUpgradeCommand(mirrorRaw, host, shellKind = "posix") {
+  const v = validateAndNormalizeMirror(mirrorRaw);
+  const mirrorPrefix = v.error ? "" : v.prefix;
+  const safeHost = sanitizeShellHost(host);
+  if (shellKind === "powershell") {
+    const psScript = wrapGitHubUrl(`https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/install.ps1`, mirrorPrefix);
+    const args = [`-RouterHost '${safeHost}'`];
+    if (mirrorPrefix) args.push(`-Mirror '${mirrorPrefix}'`);
+    return `[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((irm '${psScript}'))) ${args.join(" ")}`;
+  }
+  const shScript = wrapGitHubUrl(`https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/install.sh`, mirrorPrefix);
+  const args = [`--host '${safeHost}'`];
+  if (mirrorPrefix) args.push(`--mirror '${mirrorPrefix}'`);
+  return `curl -fsSL '${shScript}' | sh -s -- ${args.join(" ")}`;
+}
+
+function pickReleaseDownloadUrl(releaseJson, platform, mirrorPrefix) {
+  const tag = String((releaseJson && releaseJson.tag_name) || "").trim();
+  const rawPage = String((releaseJson && releaseJson.html_url) || "").trim()
+    || (tag ? `https://github.com/${GITHUB_REPO}/releases/tag/${tag}` : `https://github.com/${GITHUB_REPO}/releases/latest`);
+  const assets = Array.isArray(releaseJson && releaseJson.assets) ? releaseJson.assets : [];
+  let assetUrl = "";
+  if (platform === "android") {
+    const apk = assets.find((a) => typeof a.browser_download_url === "string" && /\.apk$/i.test(a.name || a.browser_download_url));
+    if (apk) assetUrl = apk.browser_download_url;
+  } else if (platform === "ios") {
+    const ipa = assets.find((a) => typeof a.browser_download_url === "string" && /\.ipa$/i.test(a.name || a.browser_download_url));
+    if (ipa) assetUrl = ipa.browser_download_url;
+  } else {
+    const webPkg = assets.find((a) => typeof a.browser_download_url === "string" && /(?:web|f50pro-web).*\.(?:tar\.gz|tgz|zip)$/i.test(a.name || ""));
+    if (webPkg) assetUrl = webPkg.browser_download_url;
+  }
+  const releaseUrl = wrapGitHubUrl(rawPage, mirrorPrefix);
+  const downloadUrl = wrapGitHubUrl(assetUrl || rawPage, mirrorPrefix);
+  return { downloadUrl, releaseUrl };
+}
+
+async function fetchWithTimeout(fetchImpl, url, opts = {}, timeoutMs = 7000) {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await fetchImpl(url, Object.assign({}, opts, ctrl ? { signal: ctrl.signal } : {}));
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function probeSuiteUpdates(options = {}) {
+  const currentVersion = String(options.currentVersion || SUITE_VERSION).trim();
+  const platform = String(options.platform || "web").toLowerCase();
+  const fetchImpl = options.fetchImpl || fetch;
+  const timeoutMs = Number(options.timeoutMs || 7000);
+
+  const normalized = validateAndNormalizeMirror(options.mirrorRaw ?? "");
+  if (normalized.error) {
+    return {
+      ok: false, reachedServer: false, offline: false, hasUpdate: false,
+      currentVersion, latestTag: "", downloadUrl: "", releaseUrl: "",
+      mirrorPrefix: "", error: normalized.error, pathUsed: "validation",
+    };
+  }
+  const mirrorPrefix = normalized.prefix;
+  const apiUrl = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+  let latestTag = "";
+  let downloadUrl = "";
+  let releaseUrl = "";
+  let reachedServer = false;
+  let pathUsed = "";
+
+  // Path 1: Direct GitHub API (only when no mirror configured)
+  if (!mirrorPrefix) {
+    try {
+      const resp = await fetchWithTimeout(fetchImpl, apiUrl, {
+        headers: { Accept: "application/vnd.github+json" },
+      }, timeoutMs);
+      if (resp.status === 404) {
+        reachedServer = true;
+        pathUsed = "api-404";
+      } else if (resp.ok) {
+        reachedServer = true;
+        const json = await resp.json();
+        if (json && typeof json.tag_name === "string" && json.tag_name.trim()) {
+          latestTag = json.tag_name.trim();
+          const picked = pickReleaseDownloadUrl(json, platform, "");
+          downloadUrl = picked.downloadUrl;
+          releaseUrl = picked.releaseUrl;
+          pathUsed = "api";
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Path 2: Mirror-compatible releases/latest redirect URL + 64KB HTML body tag extraction
+  if (!latestTag && !reachedServer) {
+    try {
+      const latestPage = `${mirrorPrefix}https://github.com/${GITHUB_REPO}/releases/latest`;
+      const resp = await fetchWithTimeout(fetchImpl, latestPage, {
+        redirect: "follow",
+        headers: { Accept: "text/html,application/xhtml+xml" },
+      }, timeoutMs);
+      if (resp.status === 404) {
+        reachedServer = true;
+        pathUsed = "mirror-404";
+      } else if (resp.status >= 200 && resp.status < 400) {
+        reachedServer = true;
+        let tag = extractReleaseTagFromText(resp.url || "");
+        if (!tag && resp.headers && typeof resp.headers.get === "function") {
+          tag = extractReleaseTagFromText(resp.headers.get("location") || "");
+        }
+        if (!tag) {
+          const text = String(await resp.text() || "").slice(0, 65536);
+          tag = extractReleaseTagFromText(text);
+        }
+        if (tag) {
+          latestTag = tag;
+          releaseUrl = wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${tag}`, mirrorPrefix);
+          downloadUrl = platform === "android"
+            ? wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/download/${tag}/F50Pro-Android-${tag}.apk`, mirrorPrefix)
+            : releaseUrl;
+          pathUsed = "mirror-latest";
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Path 3: Metadata fallback to direct GitHub API when mirror failed to resolve tag (still wraps download with mirror!)
+  if (!latestTag && mirrorPrefix) {
+    try {
+      const resp = await fetchWithTimeout(fetchImpl, apiUrl, {
+        headers: { Accept: "application/vnd.github+json" },
+      }, Math.min(timeoutMs, 6000));
+      if (resp.status === 404) {
+        reachedServer = true;
+        pathUsed = "api-fallback-404";
+      } else if (resp.ok) {
+        reachedServer = true;
+        const json = await resp.json();
+        if (json && typeof json.tag_name === "string" && json.tag_name.trim()) {
+          latestTag = json.tag_name.trim();
+          const picked = pickReleaseDownloadUrl(json, platform, mirrorPrefix);
+          downloadUrl = picked.downloadUrl;
+          releaseUrl = picked.releaseUrl;
+          pathUsed = "api-fallback";
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (!latestTag) {
+    if (reachedServer) {
+      return {
+        ok: true, reachedServer: true, offline: false, hasUpdate: false,
+        currentVersion, latestTag: "", downloadUrl: "",
+        releaseUrl: wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases`, mirrorPrefix),
+        mirrorPrefix, error: null, pathUsed: pathUsed || "no-release",
+      };
+    }
+    return {
+      ok: false, reachedServer: false, offline: true, hasUpdate: false,
+      currentVersion, latestTag: "", downloadUrl: "",
+      releaseUrl: wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases`, mirrorPrefix),
+      mirrorPrefix,
+      error: "当前无外网连接（如纯局域网直连 F50 Pro）或镜像响应超时",
+      pathUsed: "offline",
+    };
+  }
+
+  const hasUpdate = isVersionNewer(latestTag, currentVersion);
+  return {
+    ok: true,
+    reachedServer: true,
+    offline: false,
+    hasUpdate,
+    currentVersion,
+    latestTag,
+    downloadUrl: downloadUrl || wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${latestTag}`, mirrorPrefix),
+    releaseUrl: releaseUrl || wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${latestTag}`, mirrorPrefix),
+    mirrorPrefix,
+    error: null,
+    pathUsed,
+  };
+}
+
+function getEffectiveAppVersion() {
+  try {
+    if (window.F50Native && typeof window.F50Native.getAppVersionName === "function") {
+      const v = String(window.F50Native.getAppVersionName() || "").trim();
+      if (v) return v;
+    }
+  } catch (_) {}
+  return SUITE_VERSION;
+}
+
+function renderUpdateCard() {
+  const verEl = $("upd-cur-ver");
+  if (verEl) verEl.textContent = `v${getEffectiveAppVersion().replace(/^v/i, "")}`;
+  const inp = $("inp-upd-mirror");
+  if (inp && document.activeElement !== inp) inp.value = app.updateMirror || "";
+
+  const normalized = validateAndNormalizeMirror(app.updateMirror);
+  const curPrefix = normalized.error ? null : normalized.prefix;
+  const directBtn = $("btn-upd-preset-direct");
+  const ghfastBtn = $("btn-upd-preset-ghfast");
+  if (directBtn) directBtn.classList.toggle("active", curPrefix === "");
+  if (ghfastBtn) ghfastBtn.classList.toggle("active", curPrefix === UPDATE_PRESET_MIRROR);
+
+  const st = app.updateState;
+  const checkBtn = $("btn-upd-check");
+  if (checkBtn) {
+    checkBtn.disabled = !!st.checking;
+    checkBtn.textContent = st.checking ? "检查中..." : "检查更新";
+  }
+
+  const dot = $("tab-device-dot");
+  if (dot) dot.classList.toggle("hidden", !st.hasUpdate);
+
+  const banner = $("upd-new-banner");
+  if (banner) {
+    banner.classList.toggle("hidden", !st.hasUpdate);
+    if (st.hasUpdate) {
+      const tag = st.latestTag.startsWith("v") ? st.latestTag : `v${st.latestTag}`;
+      const titleEl = $("upd-new-title");
+      if (titleEl) titleEl.textContent = `发现新版本 ${tag}`;
+      const subEl = $("upd-new-sub");
+      if (subEl) {
+        subEl.textContent = curPrefix
+          ? `已启用镜像 ${curPrefix} 加速下载与升级命令`
+          : "当前为直连 GitHub；若国内访问偏慢可点下方 ghfast.top 一键加速";
+      }
+    }
+  }
+
+  const msgEl = $("upd-status-msg");
+  if (msgEl && st.statusText) {
+    msgEl.textContent = st.statusText;
+    msgEl.className = `upd-status ${st.statusKind || ""}`.trim();
+  }
+}
+
+function applyUpdateMirrorInput(raw, { quiet = false } = {}) {
+  const v = validateAndNormalizeMirror(raw);
+  if (v.error) {
+    app.updateState.statusText = v.error;
+    app.updateState.statusKind = "err";
+    renderUpdateCard();
+    if (!quiet) showToast(v.error, "err");
+    return null;
+  }
+  app.updateMirror = v.prefix;
+  savePrefs();
+  try {
+    if (window.F50Native && typeof window.F50Native.setUpdateMirror === "function") {
+      window.F50Native.setUpdateMirror(v.prefix);
+    }
+  } catch (_) {}
+  if (app.updateState.hasUpdate && app.updateState.latestTag) {
+    const tag = app.updateState.latestTag;
+    const isAndroid = !!window.__f50IsAndroidApp;
+    app.updateState.releaseUrl = wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${tag}`, v.prefix);
+    app.updateState.downloadUrl = isAndroid
+      ? wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/download/${tag}/F50Pro-Android-${tag}.apk`, v.prefix)
+      : app.updateState.releaseUrl;
+  }
+  renderUpdateCard();
+  return v.prefix;
+}
+
+async function checkSuiteUpdates(silent = false) {
+  if (app.updateState.checking) return;
+  const inp = $("inp-upd-mirror");
+  const rawMirror = inp ? inp.value : app.updateMirror;
+  const validated = applyUpdateMirrorInput(rawMirror, { quiet: silent });
+  if (validated === null) return;
+
+  app.updateState.checking = true;
+  if (!silent) {
+    app.updateState.statusText = validated ? `正在通过 ${validated} 探测最新版本...` : "正在直连 GitHub 检查最新版本...";
+    app.updateState.statusKind = "muted";
+  }
+  renderUpdateCard();
+
+  try {
+    const currentVersion = getEffectiveAppVersion();
+    let res;
+    if (typeof window.__f50NativeCheckUpdate === "function") {
+      res = await window.__f50NativeCheckUpdate(validated, currentVersion);
+    } else {
+      res = await probeSuiteUpdates({
+        currentVersion,
+        mirrorRaw: validated,
+        platform: window.__f50IsAndroidApp ? "android" : "web",
+      });
+    }
+    app.updateState.checked = true;
+    if (res && res.reachedServer) {
+      app.lastUpdateCheckTs = Date.now();
+      savePrefs();
+    }
+    if (res && res.hasUpdate && res.latestTag) {
+      app.updateState.hasUpdate = true;
+      app.updateState.latestTag = res.latestTag;
+      app.updateState.downloadUrl = res.downloadUrl || res.releaseUrl || "";
+      app.updateState.releaseUrl = res.releaseUrl || res.downloadUrl || "";
+      app.updateState.statusText = `检测到新版本 ${res.latestTag}（当前 v${currentVersion.replace(/^v/i, "")}）`;
+      app.updateState.statusKind = "ok";
+      if (!silent) showToast(`发现新版本 ${res.latestTag}`, "ok");
+    } else if (res && res.ok) {
+      app.updateState.hasUpdate = false;
+      app.updateState.latestTag = res.latestTag || "";
+      app.updateState.downloadUrl = res.downloadUrl || "";
+      app.updateState.releaseUrl = res.releaseUrl || "";
+      const tagLabel = res.latestTag ? `（线上 ${res.latestTag}）` : "（暂未发布新 Release）";
+      app.updateState.statusText = `当前已是最新版本 v${currentVersion.replace(/^v/i, "")}${tagLabel}`;
+      app.updateState.statusKind = "ok";
+      if (!silent) showToast("当前已是最新版本", "ok");
+    } else {
+      app.updateState.hasUpdate = false;
+      if (!silent) {
+        app.updateState.statusText = (res && res.error)
+          ? `${res.error}。连入外网后重试，或点击上方「国内加速 ghfast.top」预设。`
+          : "暂时无法访问更新源，请确认外网连通或填写国内加速镜像。";
+        app.updateState.statusKind = "warn";
+      }
+    }
+  } catch (_) {
+    if (!silent) {
+      app.updateState.statusText = "暂时无法访问更新源（纯局域网直连路由器时属正常现象）。";
+      app.updateState.statusKind = "warn";
+    }
+  } finally {
+    app.updateState.checking = false;
+    renderUpdateCard();
+  }
+}
+
+function openSuiteUpdateDownload() {
+  const st = app.updateState;
+  const normalized = validateAndNormalizeMirror(app.updateMirror);
+  const prefix = normalized.error ? "" : normalized.prefix;
+  const fallback = st.latestTag
+    ? wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/tag/${st.latestTag}`, prefix)
+    : wrapGitHubUrl(`https://github.com/${GITHUB_REPO}/releases/latest`, prefix);
+  const target = st.downloadUrl || st.releaseUrl || fallback;
+  try {
+    if (window.F50Native && typeof window.F50Native.openExternalUrl === "function") {
+      window.F50Native.openExternalUrl(target);
+      return;
+    }
+  } catch (_) {}
+  window.open(target, "_blank", "noopener");
+}
+
+function copySuiteUpgradeCommand() {
+  const inp = $("inp-upd-mirror");
+  const validated = applyUpdateMirrorInput(inp ? inp.value : app.updateMirror, { quiet: false });
+  if (validated === null) return;
+  const cmd = buildUpgradeCommand(validated, app.host || "192.168.77.1", "posix");
+  copyText(cmd, "已复制一键升级部署命令（终端粘贴执行）");
 }
 
 function applyTheme() {
@@ -1740,6 +2533,8 @@ function applyTheme() {
   document.documentElement.setAttribute("data-theme", resolved);
   const meta = $("meta-theme-color");
   if (meta) meta.setAttribute("content", resolved === "dark" ? "#0d1830" : "#eaf2ff");
+  const appleBar = $("meta-apple-bar");
+  if (appleBar) appleBar.setAttribute("content", resolved === "dark" ? "black-translucent" : "default");
   $("theme-icon").innerHTML = resolved === "dark"
     ? '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>'
     : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
@@ -1751,7 +2546,10 @@ function drawWaveFrame(ts = 0) {
   const c = $("wave-canvas");
   if (!c) return;
   const ctx = c.getContext("2d");
-  const W = 420, H = 242, dpr = Math.min(window.devicePixelRatio || 2, 3);
+  const stage = $("wave-stage");
+  const W = Math.max(320, Math.min(720, Math.round((stage && stage.clientWidth) || 420)));
+  const H = Math.max(180, Math.min(320, Math.round((stage && stage.clientHeight) || 242)));
+  const dpr = Math.min(window.devicePixelRatio || 2, 3);
   if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -1805,16 +2603,35 @@ function showToast(msg, kind = "") {
   const el = $("toast"); el.textContent = msg; el.className = `toast show ${kind}`;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.className = "toast"; }, 2600);
 }
-function openModal(id) { $(id).classList.add("open"); }
-function closeModal(id) { $(id).classList.remove("open"); }
+function syncBodyModalLock() {
+  const anyOpen = !!document.querySelector(".modal-overlay.open");
+  document.body.classList.toggle("modal-open", anyOpen);
+}
+function openModal(id) { $(id).classList.add("open"); syncBodyModalLock(); }
+function closeModal(id) { $(id).classList.remove("open"); syncBodyModalLock(); }
 
 /* ---------- Transport Helpers (ubus + LuCI Same-Origin + Mihomo :9090) ---------- */
 function cleanHost() { return (app.host || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, ""); }
 function ubusEndpoint() { const h = cleanHost(); return h ? `http://${h}/ubus` : "/ubus"; }
 function luciOrigin() { const h = cleanHost(); return h ? `http://${h}` : ""; }
 function mihomoOrigin() {
-  const h = cleanHost() || (location.hostname && location.hostname !== "t3-page.localhost" ? location.hostname : "192.168.77.1");
+  const raw = cleanHost();
+  const h = raw ? raw.replace(/:\d+$/, "") : (location.hostname && location.hostname !== "t3-page.localhost" ? location.hostname : "192.168.77.1");
   return `http://${h}:${app.snap.mihomoPort || 9090}`;
+}
+
+async function clearOpenClashChangeMarker() {
+  try {
+    await ubusCall("file", "remove", { path: OPENCLASH_CHANGE_MARKER }, { timeoutMs: 2500 });
+    return true;
+  } catch (_) {
+    try {
+      await ubusCall("file", "exec", { command: "/bin/rm", params: ["-f", OPENCLASH_CHANGE_MARKER] }, { timeoutMs: 2500 });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }
 
 async function postUbus(payload, timeoutMs = 3500) {
@@ -1934,6 +2751,112 @@ async function refreshMihomoProxies() {
   }
 }
 
+function computeNetworkAudit(snap, dhcpUci, ocUci, hookInfo, changeMarkerExists) {
+  const dhcpVals = (dhcpUci && dhcpUci.values) || null;
+  const ocVals = (ocUci && ocUci.values) || null;
+  if (!dhcpVals && !ocVals) return snap.networkAudit || makeEmptyNetworkAudit();
+
+  const lanSec = (dhcpVals && dhcpVals.lan) || {};
+  const lanIPv6Disabled = lanSec.ra === "disabled" && lanSec.dhcpv6 === "disabled" && lanSec.ndp === "disabled";
+
+  let dnsmasqSection = "";
+  let dnsmasqSec = {};
+  if (dhcpVals) {
+    for (const [k, v] of Object.entries(dhcpVals)) {
+      if (v && v[".type"] === "dnsmasq") {
+        dnsmasqSection = k;
+        dnsmasqSec = v;
+        break;
+      }
+    }
+  }
+  const ocCfg = (ocVals && ocVals.config) || {};
+  const dnsmasqAAAA = String(dnsmasqSec.filter_aaaa || "0") === "1";
+  const ocAAAA = String(ocCfg.filter_aaaa_dns || "0") === "1";
+  const aaaaFiltered = ocVals ? (dnsmasqAAAA && ocAAAA) : dnsmasqAAAA;
+
+  const cnIP = String(ocCfg.china_ip_route || "0") === "1";
+  const sniffer = String(ocCfg.enable_meta_sniffer || "0") === "1";
+  const snifferPure = String(ocCfg.enable_meta_sniffer_pure_ip || "0") === "1";
+  const tcpCC = String(ocCfg.enable_tcp_concurrent || "0") === "1";
+  const uDelay = String(ocCfg.enable_unified_delay || "0") === "1";
+  const autoUp = String(ocCfg.auto_update || "0") === "1";
+  const lowHeatSpeedEnabled = cnIP && sniffer && snifferPure && tcpCC && uDelay;
+
+  const overwriteHookInstalled = !!(hookInfo && hookInfo.installed);
+  const changeMarkerClear = !changeMarkerExists;
+  const simOk = !shouldSuggestExternalSim(snap);
+
+  const items = [];
+  if (snap.caps && (snap.caps.keys || snap.caps.dash)) {
+    items.push({
+      id: "sim",
+      title: "外置实体 SIM 1 优先状态",
+      detail: simOk
+        ? `当前使用卡 ${snap.activeCard}，蜂窝状态正常`
+        : `当前仍停在内置卡（卡 ${snap.activeCard}），插了实体卡请切「外置 SIM 1（卡 4）」`,
+      passed: simOk,
+    });
+  }
+  items.push({
+    id: "ipv6",
+    title: "封堵 5G LAN IPv6 泄露（防手机转圈）",
+    detail: lanIPv6Disabled
+      ? "已关闭 LAN RA / DHCPv6 / NDP 广播"
+      : `LAN 仍在广播 IPv6 (ra=${lanSec.ra || "默认"})，国内 5G 下 iPhone 易转圈 5～10 秒`,
+    passed: lanIPv6Disabled,
+  });
+  items.push({
+    id: "aaaa",
+    title: "双端开启 AAAA DNS 过滤",
+    detail: aaaaFiltered
+      ? "dnsmasq 与 OpenClash 均已开启 AAAA 过滤"
+      : `未完整开启 (dnsmasq=${dnsmasqAAAA ? 1 : 0}, openclash=${ocAAAA ? 1 : 0})`,
+    passed: aaaaFiltered,
+  });
+  if (ocVals) {
+    items.push({
+      id: "speed",
+      title: "大陆 IP 绕过降发热 + 提速与定时更新",
+      detail: (lowHeatSpeedEnabled && autoUp)
+        ? "china_ip_route / 嗅探 / TCP 并发 / 统一延迟 / 定时更新已全开"
+        : "建议全开大陆直连降发热、嗅探、TCP 并发与订阅定时更新",
+      passed: lowHeatSpeedEnabled && autoUp,
+    });
+    items.push({
+      id: "hook",
+      title: "国内 DNS（223.5.5.5/119.29.29.29）与 0.0.0.0 假节点覆写钩子",
+      detail: overwriteHookInstalled
+        ? "永久覆写钩子已安装（防 5G DNS 死锁 + 剔除 0.0.0.0/127.0.0.1 假节点 + 5 分钟测速）"
+        : "未检测到永久覆写钩子，订阅更新时可能触发 DNS 死锁或选中 14ms 假节点",
+      passed: overwriteHookInstalled,
+    });
+    items.push({
+      id: "marker",
+      title: "OpenClash 切配置状态标记（/tmp/openclash.change）",
+      detail: changeMarkerClear
+        ? "无残留状态标记，切换配置可正常生成并重启"
+        : "检测到残留 /tmp/openclash.change，切订阅可能跳过生成导致 0 节点空跑",
+      passed: changeMarkerClear,
+    });
+  }
+
+  const passedCount = items.filter((x) => x.passed).length;
+  return {
+    available: true,
+    lanIPv6Disabled,
+    aaaaFiltered,
+    lowHeatSpeedEnabled,
+    autoUpdateEnabled: autoUp,
+    overwriteHookInstalled,
+    changeMarkerClear,
+    dnsmasqSection,
+    items,
+    passedCount,
+    issueCount: items.length - passedCount,
+  };
+}
+
 async function fetchLiveSnapshot(fast = false) {
   const timeoutMs = fast ? 2600 : 4500;
   const calls = await Promise.allSettled([
@@ -1946,9 +2869,12 @@ async function fetchLiveSnapshot(fast = false) {
     ubusCall("uci", "get", { config: "wireless" }, { timeoutMs }),
     ubusCall("system", "board", {}, { timeoutMs }),
     ubusCall("system", "info", {}, { timeoutMs }),
+    ubusCall("uci", "get", { config: "dhcp" }, { timeoutMs }),
+    ubusCall("file", "read", { path: OPENCLASH_HOOK_PATH }, { timeoutMs: 2200 }),
+    ubusCall("file", "stat", { path: OPENCLASH_CHANGE_MARKER }, { timeoutMs: 2000 }),
   ]);
   const val = (i) => calls[i].status === "fulfilled" ? calls[i].value : null;
-  const [keys, dash, sig, rate, rep, oc, wifiUci, board, sysInfo] = [0,1,2,3,4,5,6,7,8].map(val);
+  const [keys, dash, sig, rate, rep, oc, wifiUci, board, sysInfo, dhcpUci, hookRead, markerStat] = [0,1,2,3,4,5,6,7,8,9,10,11].map(val);
   if (!keys && !dash && !rep && !oc && !board && !sysInfo) throw calls.find((c) => c.status === "rejected")?.reason || new Error("无法连接路由器");
 
   const snap = JSON.parse(JSON.stringify(app.snap));
@@ -2081,6 +3007,10 @@ async function fetchLiveSnapshot(fast = false) {
     }
     if (chosen) { if (chosen.ssid) snap.apSSID = chosen.ssid; if (chosen.key != null) snap.apPassword = chosen.key; }
   }
+  const hookData = hookRead && typeof hookRead.data === "string" ? hookRead.data : "";
+  const hookInfo = { installed: hookData.includes("proxy-server-nameserver") && hookData.includes("223.5.5.5") };
+  const markerExists = !!(markerStat && (markerStat.type === "file" || markerStat.size != null));
+  snap.networkAudit = computeNetworkAudit(snap, dhcpUci, oc, hookInfo, markerExists);
   app.snap = snap;
 }
 
@@ -2138,16 +3068,21 @@ function renderProxyUI() {
 
   // Group pills
   const gpHost = $("proxy-group-pills");
+  const hiddenHint = $("proxy-hidden-hint");
   if (!app.proxyGroups.length) {
     gpHost.innerHTML = `<span class="muted">暂无可用策略组，请先在下方导入规则源或开启分流内核</span>`;
     $("proxy-node-grid").innerHTML = "";
+    if (hiddenHint) hiddenHint.classList.add("hidden");
   } else {
     gpHost.innerHTML = app.proxyGroups.map((g) => `
       <button class="filter-pill purple ${g.name === app.selectedGroup ? "active" : ""}" data-pgroup="${esc(g.name)}" type="button">${esc(g.name)}</button>
     `).join("");
 
     const activeG = app.proxyGroups.find((g) => g.name === app.selectedGroup) || app.proxyGroups[0];
-    $("proxy-node-grid").innerHTML = activeG.all.map((nodeName) => {
+    const cleanAll = activeG.all.filter((n) => !isInfoBannerNode(n));
+    const displayNodes = cleanAll.length ? cleanAll : activeG.all;
+    const hiddenCount = activeG.all.length - displayNodes.length;
+    $("proxy-node-grid").innerHTML = displayNodes.map((nodeName) => {
       const info = app.proxyNodes[nodeName] || { name: nodeName, type: "Node", delayMs: null };
       const isSel = activeG.now === nodeName;
       const d = info.delayMs;
@@ -2162,6 +3097,14 @@ function renderProxyUI() {
           </div>
         </div>`;
     }).join("");
+    if (hiddenHint) {
+      if (hiddenCount > 0) {
+        hiddenHint.textContent = `已自动隐藏 ${hiddenCount} 条机场公告 / 占位假节点，防止测速误选`;
+        hiddenHint.classList.remove("hidden");
+      } else {
+        hiddenHint.classList.add("hidden");
+      }
+    }
   }
 
   // Test targets
@@ -2325,9 +3268,29 @@ function renderAll() {
   // SIM Matrix & RF
   $("sim-grid").innerHTML = s.simCards.map((c) => `
     <button class="sim-card ${c.isActive && live ? "active" : ""}" data-sim-id="${c.cardId}" type="button">
-      <div class="sim-card-top"><span>${esc(c.label)}</span><span class="chip ${c.isActive && live ? "green" : ""}">${c.isActive && live ? "使用中" : `卡 ${c.cardId}`}</span></div>
+      <div class="sim-card-top"><span>${esc(c.label)}</span><span class="chip ${c.isActive && live ? "green" : (c.cardId === 4 ? "blue" : "")}">${c.isActive && live ? "使用中" : (c.cardId === 4 ? "实体首选" : `卡 ${c.cardId}`)}</span></div>
       <div class="sim-card-op">${esc(c.operatorName)} · 通道 ${esc(c.channel)}</div>
     </button>`).join("");
+
+  // External SIM 1 Priority Banner & 5G Audit Quick Banner on Overview
+  const simBanner = $("sim-priority-banner");
+  if (simBanner) {
+    const showSimSuggest = live && shouldSuggestExternalSim(s);
+    simBanner.classList.toggle("hidden", !showSimSuggest);
+    if (showSimSuggest) {
+      $("sim-priority-title").textContent = `当前正在用内置 SIM（卡 ${s.activeCard}）${s.cellularOnline ? "" : " · 未联网"}`;
+    }
+  }
+  const audit = s.networkAudit || makeEmptyNetworkAudit();
+  const optQuickBanner = $("opt-quick-banner");
+  if (optQuickBanner) {
+    const showOptQuick = live && audit.available && audit.issueCount > 0;
+    optQuickBanner.classList.toggle("hidden", !showOptQuick);
+    if (showOptQuick) {
+      $("opt-quick-title").textContent = `检测到 ${audit.issueCount} 项 5G 网络暗坑可一键修复`;
+    }
+  }
+  renderNetworkAudit();
 
   $("rf-badge").textContent = !live ? "未连接" : (s.cellularOnline ? `${s.networkType} · ${s.band}` : "未注册网络");
   $("rf-badge").className = `chip ${live && s.cellularOnline ? "green" : "amber"}`;
@@ -2365,6 +3328,190 @@ function renderAll() {
 
   if (document.activeElement !== $("inp-ap-ssid")) $("inp-ap-ssid").value = s.apSSID || "";
   if (document.activeElement !== $("inp-ap-pass")) $("inp-ap-pass").value = s.apPassword || "";
+}
+
+function renderNetworkAudit() {
+  const listEl = $("audit-list");
+  const chipEl = $("audit-summary-chip");
+  const applyBtn = $("btn-apply-opt");
+  const rollBtn = $("btn-rollback-opt");
+  if (!listEl || !chipEl) return;
+  const audit = app.snap.networkAudit || makeEmptyNetworkAudit();
+  const hasBackup = !!localStorage.getItem(OPT_BACKUP_KEY);
+  if (rollBtn) rollBtn.classList.toggle("hidden", !hasBackup);
+
+  if (!audit.available || !audit.items.length) {
+    chipEl.textContent = app.mode === "live" ? "待读取" : "未连接";
+    chipEl.className = "chip";
+    listEl.innerHTML = `<div class="muted" style="text-align:center;padding:8px 0;">连接路由器后自动体检 IPv6 广播、AAAA 过滤、国内 DNS 与假节点防护状态</div>`;
+    if (applyBtn) { applyBtn.disabled = app.isApplyingOpt; applyBtn.textContent = app.isApplyingOpt ? "正在修复..." : "一键修复全部 5G 暗坑"; }
+    return;
+  }
+
+  chipEl.textContent = audit.issueCount === 0 ? `${audit.passedCount}/${audit.items.length} 全优` : `${audit.issueCount} 项可修复`;
+  chipEl.className = `chip ${audit.issueCount === 0 ? "green" : "amber"}`;
+  listEl.innerHTML = audit.items.map((it) => `
+    <div class="audit-row">
+      <span class="audit-dot ${it.passed ? "pass" : ""}"></span>
+      <div class="audit-main">
+        <div class="audit-title">${esc(it.title)}</div>
+        <div class="audit-desc">${esc(it.detail)}</div>
+      </div>
+      ${it.id === "sim" && !it.passed ? `<button class="btn btn-sm btn-primary" data-audit-sim4="1" type="button">切卡 4</button>` : ""}
+    </div>`).join("");
+  if (applyBtn) {
+    applyBtn.disabled = app.isApplyingOpt;
+    applyBtn.textContent = app.isApplyingOpt
+      ? "正在写入修复并重启服务..."
+      : (audit.issueCount === 0 ? "重新加固 5G 避坑配置" : `一键修复 ${audit.issueCount} 项 5G 暗坑`);
+  }
+}
+
+async function applyNetworkOptimizations() {
+  if (!requireLive() || app.isApplyingOpt) return;
+  app.isApplyingOpt = true; renderNetworkAudit();
+  try {
+    showToast("正在备份原配置并执行 5G 防坑自愈...");
+    const [dhcpRes, ocRes] = await Promise.allSettled([
+      ubusCall("uci", "get", { config: "dhcp" }, { timeoutMs: 5000 }),
+      ubusCall("uci", "get", { config: "openclash" }, { timeoutMs: 5000 }),
+    ]);
+    const dhcpVals = dhcpRes.status === "fulfilled" && dhcpRes.value && dhcpRes.value.values ? dhcpRes.value.values : null;
+    const ocVals = ocRes.status === "fulfilled" && ocRes.value && ocRes.value.values ? ocRes.value.values : null;
+    if (!dhcpVals && !ocVals) throw new Error("未能读取路由器 dhcp / openclash 配置");
+
+    let dnsmasqSecKey = "";
+    if (dhcpVals) {
+      for (const [k, v] of Object.entries(dhcpVals)) {
+        if (v && v[".type"] === "dnsmasq") { dnsmasqSecKey = k; break; }
+      }
+    }
+
+    // Save initial backup once for safe rollback
+    if (!localStorage.getItem(OPT_BACKUP_KEY)) {
+      const lanOrig = (dhcpVals && dhcpVals.lan) || {};
+      const dnsOrig = (dhcpVals && dnsmasqSecKey && dhcpVals[dnsmasqSecKey]) || {};
+      const ocOrig = (ocVals && ocVals.config) || {};
+      localStorage.setItem(OPT_BACKUP_KEY, JSON.stringify({
+        savedAt: new Date().toISOString(),
+        dnsmasqSection: dnsmasqSecKey,
+        dhcpLan: { ra: lanOrig.ra ?? "", dhcpv6: lanOrig.dhcpv6 ?? "", ndp: lanOrig.ndp ?? "" },
+        dnsmasqFilterAAAA: dnsOrig.filter_aaaa ?? "",
+        openclash: {
+          filter_aaaa_dns: ocOrig.filter_aaaa_dns ?? "",
+          china_ip_route: ocOrig.china_ip_route ?? "",
+          enable_meta_sniffer: ocOrig.enable_meta_sniffer ?? "",
+          enable_meta_sniffer_pure_ip: ocOrig.enable_meta_sniffer_pure_ip ?? "",
+          enable_tcp_concurrent: ocOrig.enable_tcp_concurrent ?? "",
+          enable_unified_delay: ocOrig.enable_unified_delay ?? "",
+          auto_update: ocOrig.auto_update ?? "",
+          auto_update_time: ocOrig.auto_update_time ?? "",
+        },
+      }));
+    }
+
+    // 1. Disable LAN IPv6 RA/DHCPv6/NDP + enable dnsmasq filter_aaaa
+    if (dhcpVals) {
+      await ubusCall("uci", "set", { config: "dhcp", section: "lan", values: { ra: "disabled", dhcpv6: "disabled", ndp: "disabled" } }, { timeoutMs: 6000 });
+      if (dnsmasqSecKey) {
+        await ubusCall("uci", "set", { config: "dhcp", section: dnsmasqSecKey, values: { filter_aaaa: "1" } }, { timeoutMs: 6000 });
+      }
+      await ubusCall("uci", "commit", { config: "dhcp" }, { timeoutMs: 6000 });
+    }
+
+    // 2. OpenClash AAAA filter + low-heat China IP bypass + sniffer + TCP concurrent + unified delay + auto update
+    if (ocVals) {
+      await ubusCall("uci", "set", {
+        config: "openclash",
+        section: "config",
+        values: {
+          filter_aaaa_dns: "1",
+          china_ip_route: "1",
+          enable_meta_sniffer: "1",
+          enable_meta_sniffer_pure_ip: "1",
+          enable_tcp_concurrent: "1",
+          enable_unified_delay: "1",
+          auto_update: "1",
+          auto_update_time: "4",
+        },
+      }, { timeoutMs: 6000 });
+      await ubusCall("uci", "commit", { config: "openclash" }, { timeoutMs: 6000 });
+    }
+
+    // 3. Best-effort install permanent domestic DNS + fake-node overwrite hook
+    let hookWritten = false;
+    try {
+      await ubusCall("file", "write", { path: OPENCLASH_HOOK_PATH, data: OPENCLASH_OVERWRITE_HOOK_SCRIPT, mode: 493 }, { timeoutMs: 5000 });
+      hookWritten = true;
+    } catch (_) {}
+
+    // 4. Clear stale /tmp/openclash.change marker before service restart
+    await clearOpenClashChangeMarker();
+
+    // 5. Best-effort restart odhcpd, dnsmasq & OpenClash (if active)
+    await Promise.allSettled([
+      ubusCall("rc", "init", { name: "odhcpd", action: "restart" }, { timeoutMs: 6000 }),
+      ubusCall("rc", "init", { name: "dnsmasq", action: "restart" }, { timeoutMs: 6000 }),
+    ]);
+    if (app.snap.openClashRunning) {
+      try {
+        await ensureLuCISession();
+        await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/action`, {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ action: "restart" }),
+        });
+      } catch (_) {}
+    }
+
+    await pollOnce(false);
+    if (app.snap.openClashRunning) setTimeout(refreshMihomoProxies, 2800);
+    showToast(hookWritten ? "全部 5G 暗坑已修复并生效（含永久覆写钩子）" : "UCI 5G 优化已生效（覆写钩子可运行脚本补装）", "ok");
+  } catch (e) {
+    showToast("5G 自愈执行失败：" + e.message, "err");
+  } finally {
+    app.isApplyingOpt = false; renderNetworkAudit();
+  }
+}
+
+async function rollbackNetworkOptimizations() {
+  if (!requireLive() || app.isApplyingOpt) return;
+  const raw = localStorage.getItem(OPT_BACKUP_KEY);
+  if (!raw) { showToast("本地没有可回滚的优化备份", "err"); return; }
+  app.isApplyingOpt = true; renderNetworkAudit();
+  try {
+    const bk = JSON.parse(raw);
+    const setOrDel = async (config, section, map) => {
+      const sets = {};
+      for (const [k, v] of Object.entries(map || {})) {
+        if (v === "" || v == null) {
+          try { await ubusCall("uci", "delete", { config, section, option: k }, { timeoutMs: 4000 }); } catch (_) {}
+        } else {
+          sets[k] = String(v);
+        }
+      }
+      if (Object.keys(sets).length) await ubusCall("uci", "set", { config, section, values: sets }, { timeoutMs: 5000 });
+    };
+    await setOrDel("dhcp", "lan", bk.dhcpLan);
+    if (bk.dnsmasqSection) await setOrDel("dhcp", bk.dnsmasqSection, { filter_aaaa: bk.dnsmasqFilterAAAA });
+    await ubusCall("uci", "commit", { config: "dhcp" }, { timeoutMs: 5000 });
+    if (bk.openclash) {
+      await setOrDel("openclash", "config", bk.openclash);
+      await ubusCall("uci", "commit", { config: "openclash" }, { timeoutMs: 5000 });
+    }
+    await clearOpenClashChangeMarker();
+    await Promise.allSettled([
+      ubusCall("rc", "init", { name: "odhcpd", action: "restart" }, { timeoutMs: 5000 }),
+      ubusCall("rc", "init", { name: "dnsmasq", action: "restart" }, { timeoutMs: 5000 }),
+    ]);
+    localStorage.removeItem(OPT_BACKUP_KEY);
+    await pollOnce(false);
+    showToast("已回滚到优化前的网络配置", "ok");
+  } catch (e) {
+    showToast("回滚失败：" + e.message, "err");
+  } finally {
+    app.isApplyingOpt = false; renderNetworkAudit();
+  }
 }
 
 function renderScannedWiFi() {
@@ -2433,6 +3580,7 @@ async function toggleOpenClash() {
   const nextEnable = !app.snap.openClashRunning;
   app.isTogglingProxy = true; renderAll();
   try {
+    if (nextEnable) await clearOpenClashChangeMarker();
     if (app.snap.caps.keys) {
       const res = await ubusCall("f50pro-keys", "run_action", { action: nextEnable ? "openclash_on" : "openclash_off" }, { timeoutMs: 12000 });
       if (res && res.ok === 0) throw new Error(res.error || "切换分流状态失败");
@@ -2516,6 +3664,32 @@ async function testActiveGroupDelay() {
   }
 }
 
+async function selectFastestNode() {
+  if (!requireLive() || !app.selectedGroup) return;
+  const g = app.proxyGroups.find((x) => x.name === app.selectedGroup) || app.proxyGroups[0];
+  if (!g) return;
+  const pickBest = () => {
+    const meta = new Set(["自动选择", "♻️ 自动测速", "故障转移", "DIRECT", "REJECT"]);
+    const cands = g.all
+      .filter((n) => !isInfoBannerNode(n))
+      .map((n) => {
+        const d = app.proxyNodes[n] && app.proxyNodes[n].delayMs;
+        if (!d || d <= 0) return null;
+        return { name: n, score: meta.has(n) ? d + 10000 : d, delayMs: d };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.score - b.score);
+    return cands[0] || null;
+  };
+  let best = pickBest();
+  if (!best) {
+    await testActiveGroupDelay();
+    best = pickBest();
+  }
+  if (!best) { showToast("当前分组暂无可用测速节点", "err"); return; }
+  await selectNode(g.name, best.name);
+}
+
 function decodeBase64UTF8(raw) {
   let s = String(raw || "").trim().replace(/-/g, "+").replace(/_/g, "/").replace(/\s+/g, "");
   if (!s) return "";
@@ -2529,14 +3703,17 @@ function decodeBase64UTF8(raw) {
 }
 
 function unwrapSubscriptionInput(raw) {
-  const s = String(raw || "").trim();
+  let s = String(raw || "").trim();
+  if (/^shadowrocket:\/\/add\//i.test(s)) {
+    s = s.slice("shadowrocket://add/".length).trim();
+  }
   if (/^https?:\/\//i.test(s)) return s;
   if (/^sub:\/\//i.test(s)) {
     const payload = s.slice(6).split("#")[0].split("?")[0];
     const dec = decodeBase64UTF8(payload).trim();
     if (/^https?:\/\//i.test(dec)) return dec;
   }
-  if (/^(clash|clashmeta|stash|shadowrocket|loon|surge):\/\//i.test(s)) {
+  if (/^(clash|clashmeta|stash|shadowrocket|loon|surge|mihomo):\/\//i.test(s)) {
     try {
       const u = new URL(s);
       const q = u.searchParams.get("url") || u.searchParams.get("sub");
@@ -2549,17 +3726,19 @@ function unwrapSubscriptionInput(raw) {
 function yamlQ(v) { return JSON.stringify(String(v ?? "")); }
 
 function parseShareURI(uri) {
-  const line = String(uri || "").trim();
+  let line = String(uri || "").trim();
   if (!line || line.startsWith("#")) return null;
+  if (/^shadowrocket:\/\/add\//i.test(line)) line = line.slice("shadowrocket://add/".length).trim();
   try {
     if (/^vmess:\/\//i.test(line)) {
       const cfg = JSON.parse(decodeBase64UTF8(line.slice(8)));
       if (!cfg.add || !cfg.port || !cfg.id) return null;
-      const name = String(cfg.ps || `${cfg.add}:${cfg.port}`).trim();
+      const server = String(cfg.add).trim();
+      const name = String(cfg.ps || `${server}:${cfg.port}`).trim();
       const lines = [
         `  - name: ${yamlQ(name)}`,
         `    type: vmess`,
-        `    server: ${yamlQ(cfg.add)}`,
+        `    server: ${yamlQ(server)}`,
         `    port: ${Number(cfg.port)}`,
         `    uuid: ${yamlQ(cfg.id)}`,
         `    alterId: ${Number(cfg.aid) || 0}`,
@@ -2576,7 +3755,7 @@ function parseShareURI(uri) {
       } else if (cfg.net === "grpc") {
         lines.push(`    network: grpc`, `    grpc-opts:`, `      grpc-service-name: ${yamlQ(cfg.path || "")}`);
       }
-      return { name, type: "VMess", block: lines.join("\n") };
+      return { name, type: "VMess", server, block: lines.join("\n") };
     }
     if (/^ss:\/\//i.test(line)) {
       const hashIdx = line.indexOf("#");
@@ -2584,7 +3763,8 @@ function parseShareURI(uri) {
       const body = (hashIdx > -1 ? line.slice(5, hashIdx) : line.slice(5)).split("?")[0];
       let method = "", pass = "", host = "", port = 0;
       if (body.includes("@")) {
-        const [credPart, hp] = body.split("@");
+        const atIdx = body.lastIndexOf("@");
+        const credPart = body.slice(0, atIdx), hp = body.slice(atIdx + 1);
         const cred = credPart.includes(":") ? credPart : decodeBase64UTF8(credPart);
         const ci = cred.indexOf(":");
         method = decodeURIComponent(cred.slice(0, ci));
@@ -2604,16 +3784,17 @@ function parseShareURI(uri) {
       if (!host || !port || !method) return null;
       const finalName = name || `${host}:${port}`;
       return {
-        name: finalName, type: "Shadowsocks",
+        name: finalName, type: "Shadowsocks", server: host,
         block: [`  - name: ${yamlQ(finalName)}`, `    type: ss`, `    server: ${yamlQ(host)}`, `    port: ${port}`, `    cipher: ${yamlQ(method)}`, `    password: ${yamlQ(pass)}`, `    udp: true`].join("\n"),
       };
     }
     if (/^vless:\/\//i.test(line)) {
       const u = new URL(line);
-      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `${u.hostname}:${u.port || 443}`).trim();
+      const server = u.hostname.replace(/^\[|\]$/g, "");
+      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `${server}:${u.port || 443}`).trim();
       const q = u.searchParams, sec = (q.get("security") || "").toLowerCase(), net = (q.get("type") || "tcp").toLowerCase();
       const lines = [
-        `  - name: ${yamlQ(name)}`, `    type: vless`, `    server: ${yamlQ(u.hostname)}`, `    port: ${Number(u.port) || 443}`,
+        `  - name: ${yamlQ(name)}`, `    type: vless`, `    server: ${yamlQ(server)}`, `    port: ${Number(u.port) || 443}`,
         `    uuid: ${yamlQ(decodeURIComponent(u.username))}`, `    udp: true`,
       ];
       if (q.get("flow")) lines.push(`    flow: ${yamlQ(q.get("flow"))}`);
@@ -2632,48 +3813,351 @@ function parseShareURI(uri) {
       } else if (net === "grpc") {
         lines.push(`    network: grpc`, `    grpc-opts:`, `      grpc-service-name: ${yamlQ(q.get("serviceName") || "")}`);
       }
-      return { name, type: "VLESS", block: lines.join("\n") };
+      return { name, type: "VLESS", server, block: lines.join("\n") };
     }
     if (/^trojan:\/\//i.test(line)) {
       const u = new URL(line);
-      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `${u.hostname}:${u.port || 443}`).trim();
+      const server = u.hostname.replace(/^\[|\]$/g, "");
+      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `${server}:${u.port || 443}`).trim();
       const q = u.searchParams;
       const lines = [
-        `  - name: ${yamlQ(name)}`, `    type: trojan`, `    server: ${yamlQ(u.hostname)}`, `    port: ${Number(u.port) || 443}`,
+        `  - name: ${yamlQ(name)}`, `    type: trojan`, `    server: ${yamlQ(server)}`, `    port: ${Number(u.port) || 443}`,
         `    password: ${yamlQ(decodeURIComponent(u.username))}`, `    udp: true`,
       ];
       if (q.get("sni")) lines.push(`    sni: ${yamlQ(q.get("sni"))}`);
-      if (q.get("allowInsecure") === "1") lines.push(`    skip-cert-verify: true`);
+      if (q.get("allowInsecure") === "1" || q.get("insecure") === "1") lines.push(`    skip-cert-verify: true`);
       if ((q.get("type") || "").toLowerCase() === "ws") {
         lines.push(`    network: ws`, `    ws-opts:`, `      path: ${yamlQ(q.get("path") || "/")}`);
         if (q.get("host")) lines.push(`      headers:`, `        Host: ${yamlQ(q.get("host"))}`);
       }
-      return { name, type: "Trojan", block: lines.join("\n") };
+      return { name, type: "Trojan", server, block: lines.join("\n") };
     }
     if (/^(hysteria2|hy2):\/\//i.test(line)) {
       const u = new URL(line.replace(/^hy2:\/\//i, "hysteria2://"));
-      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `${u.hostname}:${u.port || 443}`).trim();
+      const server = u.hostname.replace(/^\[|\]$/g, "");
+      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `${server}:${u.port || 443}`).trim();
       const q = u.searchParams;
       const lines = [
-        `  - name: ${yamlQ(name)}`, `    type: hysteria2`, `    server: ${yamlQ(u.hostname)}`, `    port: ${Number(u.port) || 443}`,
+        `  - name: ${yamlQ(name)}`, `    type: hysteria2`, `    server: ${yamlQ(server)}`, `    port: ${Number(u.port) || 443}`,
         `    password: ${yamlQ(decodeURIComponent(u.username))}`,
       ];
       if (q.get("sni")) lines.push(`    sni: ${yamlQ(q.get("sni"))}`);
-      if (q.get("insecure") === "1") lines.push(`    skip-cert-verify: true`);
+      if (q.get("insecure") === "1" || q.get("allowInsecure") === "1") lines.push(`    skip-cert-verify: true`);
       if (q.get("obfs")) {
         lines.push(`    obfs: ${yamlQ(q.get("obfs"))}`);
         if (q.get("obfs-password")) lines.push(`    obfs-password: ${yamlQ(q.get("obfs-password"))}`);
       }
-      return { name, type: "Hysteria2", block: lines.join("\n") };
+      return { name, type: "Hysteria2", server, block: lines.join("\n") };
+    }
+    if (/^tuic:\/\//i.test(line)) {
+      const u = new URL(line);
+      const server = u.hostname.replace(/^\[|\]$/g, "");
+      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `TUIC-${server}`).trim();
+      const q = u.searchParams;
+      const lines = [
+        `  - name: ${yamlQ(name)}`, `    type: tuic`, `    server: ${yamlQ(server)}`, `    port: ${Number(u.port) || 443}`,
+        `    uuid: ${yamlQ(decodeURIComponent(u.username))}`, `    password: ${yamlQ(decodeURIComponent(u.password || ""))}`,
+        `    congestion-controller: ${yamlQ(q.get("congestion_control") || "bbr")}`,
+        `    udp-relay-mode: ${yamlQ(q.get("udp_relay_mode") || "native")}`,
+      ];
+      if (q.get("sni")) lines.push(`    sni: ${yamlQ(q.get("sni"))}`);
+      if (q.get("allow_insecure") === "1" || q.get("insecure") === "1") lines.push(`    skip-cert-verify: true`);
+      return { name, type: "TUIC", server, block: lines.join("\n") };
+    }
+    if (/^socks5?:\/\//i.test(line)) {
+      const u = new URL(line.replace(/^socks:\/\//i, "socks5://"));
+      const server = u.hostname.replace(/^\[|\]$/g, "");
+      const name = decodeURIComponent(u.hash.replace(/^#/, "") || `SOCKS-${server}`).trim();
+      const lines = [
+        `  - name: ${yamlQ(name)}`, `    type: socks5`, `    server: ${yamlQ(server)}`, `    port: ${Number(u.port) || 1080}`, `    udp: true`,
+      ];
+      if (u.username) lines.push(`    username: ${yamlQ(decodeURIComponent(u.username))}`);
+      if (u.password) lines.push(`    password: ${yamlQ(decodeURIComponent(u.password))}`);
+      return { name, type: "SOCKS5", server, block: lines.join("\n") };
     }
   } catch (_) {}
   return null;
 }
 
+function parseSurgeOrShadowrocketConf(text) {
+  let inProxy = false;
+  const nodes = [];
+  for (const rawLine of String(text || "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#") || line.startsWith(";")) continue;
+    if (line.startsWith("[") && line.endsWith("]")) { inProxy = line.toLowerCase() === "[proxy]"; continue; }
+    if (!inProxy || !line.includes("=")) continue;
+    const eq = line.indexOf("=");
+    const alias = line.slice(0, eq).trim();
+    const parts = line.slice(eq + 1).split(",").map((x) => x.trim());
+    if (parts.length < 3) continue;
+    const proto = parts[0].toLowerCase(), server = parts[1], port = Number(parts[2]);
+    if (!alias || !server || !port) continue;
+    const kv = {};
+    for (const p of parts.slice(3)) {
+      const i = p.indexOf("=");
+      if (i > 0) kv[p.slice(0, i).trim().toLowerCase()] = p.slice(i + 1).trim().replace(/^"|"$/g, "");
+    }
+    if (proto === "ss" || proto === "shadowsocks") {
+      const cipher = kv["encrypt-method"] || kv["method"] || parts[3] || "aes-256-gcm";
+      const pass = kv["password"] || parts[4] || "";
+      nodes.push({ name: alias, type: "Shadowsocks", server, block: [`  - name: ${yamlQ(alias)}`, `    type: ss`, `    server: ${yamlQ(server)}`, `    port: ${port}`, `    cipher: ${yamlQ(cipher)}`, `    password: ${yamlQ(pass)}`, `    udp: true`].join("\n") });
+    } else if (proto === "trojan") {
+      nodes.push({ name: alias, type: "Trojan", server, block: [`  - name: ${yamlQ(alias)}`, `    type: trojan`, `    server: ${yamlQ(server)}`, `    port: ${port}`, `    password: ${yamlQ(kv["password"] || "")}`, `    sni: ${yamlQ(kv["sni"] || server)}`, `    skip-cert-verify: ${kv["skip-cert-verify"] === "true" ? "true" : "false"}`, `    udp: true`].join("\n") });
+    } else if (proto === "vmess") {
+      const lines = [`  - name: ${yamlQ(alias)}`, `    type: vmess`, `    server: ${yamlQ(server)}`, `    port: ${port}`, `    uuid: ${yamlQ(kv["username"] || kv["uuid"] || "")}`, `    alterId: 0`, `    cipher: auto`, `    udp: true`];
+      if (kv["tls"] === "true") lines.push(`    tls: true`, `    skip-cert-verify: true`);
+      if (kv["ws"] === "true") lines.push(`    network: ws`, `    ws-opts:`, `      path: ${yamlQ(kv["ws-path"] || "/")}`);
+      nodes.push({ name: alias, type: "VMess", server, block: lines.join("\n") });
+    } else if (proto === "socks5" || proto === "socks5-tls") {
+      const lines = [`  - name: ${yamlQ(alias)}`, `    type: socks5`, `    server: ${yamlQ(server)}`, `    port: ${port}`, `    udp: true`];
+      if (kv["username"]) lines.push(`    username: ${yamlQ(kv["username"])}`);
+      if (kv["password"]) lines.push(`    password: ${yamlQ(kv["password"])}`);
+      nodes.push({ name: alias, type: "SOCKS5", server, block: lines.join("\n") });
+    }
+  }
+  return nodes;
+}
+
+function unquoteYamlScalar(raw) {
+  const s = String(raw || "").trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  }
+  return s;
+}
+
+function hardenMihomoYAML(rawYaml) {
+  let lines = String(rawYaml || "").replace(/\r\n/g, "\n").split("\n");
+  const removedFakeNodes = [];
+  let dnsHardened = false;
+
+  // Helper: find top-level section [start, end)
+  const findTopSection = (arr, key) => {
+    const re = new RegExp(`^${key}\\s*:(?:\\s*(?:#.*)?)$`);
+    const start = arr.findIndex((l) => re.test(l));
+    if (start < 0) return null;
+    let end = start + 1;
+    while (end < arr.length) {
+      const l = arr[end];
+      if (l && !/^\s/.test(l) && !l.startsWith("#") && !l.startsWith("-")) break;
+      end++;
+    }
+    return { start, end };
+  };
+
+  // 1. Strip bogus 0.0.0.0 / 127.0.0.1 / 127.x / localhost / ::1 nodes in proxies:
+  const pSec = findTopSection(lines, "proxies");
+  if (pSec) {
+    const secLines = lines.slice(pSec.start + 1, pSec.end);
+    const items = [];
+    let cur = null;
+    for (const l of secLines) {
+      if (/^\s*-\s+/.test(l)) {
+        if (cur) items.push(cur);
+        cur = [l];
+      } else if (cur) {
+        cur.push(l);
+      } else {
+        items.push([l]);
+      }
+    }
+    if (cur) items.push(cur);
+
+    const parsedItems = items.map((chunk) => {
+      const first = chunk[0] || "";
+      if (!/^\s*-\s+/.test(first)) return { chunk, isProxy: false, bogus: false, name: "" };
+      let name = "", server = "";
+      if (/^\s*-\s*\{/.test(first)) {
+        const nm = first.match(/(?:^|[,{]\s*)name\s*:\s*("([^"\\]|\\.)*"|'[^']*'|[^,}\]]+)/);
+        const sm = first.match(/(?:^|[,{]\s*)server\s*:\s*("([^"\\]|\\.)*"|'[^']*'|[^,}\]]+)/);
+        if (nm) name = unquoteYamlScalar(nm[1]);
+        if (sm) server = unquoteYamlScalar(sm[1]);
+      } else {
+        for (const cl of chunk) {
+          const nm = cl.match(/^\s*(?:-\s*)?name\s*:\s*(.+?)\s*(?:#.*)?$/);
+          const sm = cl.match(/^\s*(?:-\s*)?server\s*:\s*(.+?)\s*(?:#.*)?$/);
+          if (nm && !name) name = unquoteYamlScalar(nm[1]);
+          if (sm && !server) server = unquoteYamlScalar(sm[1]);
+        }
+      }
+      return { chunk, isProxy: true, bogus: isBogusProxyServer(server), name };
+    });
+
+    const realProxyCount = parsedItems.filter((x) => x.isProxy && !x.bogus).length;
+    if (realProxyCount > 0) {
+      const kept = [];
+      for (const it of parsedItems) {
+        if (it.isProxy && it.bogus) {
+          if (it.name) removedFakeNodes.push(it.name);
+        } else {
+          kept.push(...it.chunk);
+        }
+      }
+      lines.splice(pSec.start + 1, pSec.end - pSec.start - 1, ...kept);
+    }
+  }
+
+  // 2. Strip removed fake node references from proxy-groups: & tighten url-test/fallback intervals
+  const bogusSet = new Set(removedFakeNodes);
+  const gSec = findTopSection(lines, "proxy-groups");
+  if (gSec) {
+    const secLines = lines.slice(gSec.start + 1, gSec.end);
+    const groups = [];
+    let cur = null;
+    for (const l of secLines) {
+      if (/^\s{0,4}-\s+/.test(l) && !/^\s{6,}-\s+/.test(l)) {
+        if (cur) groups.push(cur);
+        cur = [l];
+      } else if (cur) {
+        cur.push(l);
+      } else {
+        groups.push([l]);
+      }
+    }
+    if (cur) groups.push(cur);
+
+    const rebuilt = [];
+    for (const grp of groups) {
+      const joined = grp.join("\n");
+      const isAutoGroup = /\btype\s*:\s*(url-test|fallback|load-balance)\b/i.test(joined);
+      let outGrp = [...grp];
+
+      if (bogusSet.size > 0) {
+        // Handle block proxies: list inside this group
+        const pIdx = outGrp.findIndex((l) => /^\s+proxies\s*:\s*(?:#.*)?$/.test(l));
+        if (pIdx >= 0) {
+          const baseIndent = outGrp[pIdx].match(/^(\s*)/)[1].length;
+          let pEnd = pIdx + 1;
+          while (pEnd < outGrp.length) {
+            const line = outGrp[pEnd];
+            if (!line.trim() || line.trim().startsWith("#")) { pEnd++; continue; }
+            const ind = line.match(/^(\s*)/)[1].length;
+            if (ind < baseIndent || (ind === baseIndent && !/^\s*-/.test(line))) break;
+            pEnd++;
+          }
+          const entries = outGrp.slice(pIdx + 1, pEnd);
+          const filtered = entries.filter((l) => {
+            const m = l.match(/^\s*-\s*(.+?)\s*(?:#.*)?$/);
+            if (!m) return true;
+            return !bogusSet.has(unquoteYamlScalar(m[1]));
+          });
+          if (filtered.some((l) => /^\s*-\s+/.test(l))) {
+            outGrp.splice(pIdx + 1, pEnd - pIdx - 1, ...filtered);
+          }
+        } else {
+          // Handle inline flow array: proxies: ["A", "B"]
+          outGrp = outGrp.map((l) => {
+            const fm = l.match(/^(\s*proxies\s*:\s*\[)(.*)(\]\s*)$/);
+            if (!fm) return l;
+            const items = fm[2].split(",").map((x) => x.trim()).filter(Boolean);
+            const keptItems = items.filter((it) => !bogusSet.has(unquoteYamlScalar(it)));
+            return keptItems.length ? `${fm[1]}${keptItems.join(", ")}${fm[3]}` : l;
+          });
+        }
+      }
+
+      if (isAutoGroup && !/^\s*-\s*\{/.test(outGrp[0] || "")) {
+        const keyIndent = (outGrp.find((l) => /^\s+[a-zA-Z_-]+\s*:/.test(l)) || "    ").match(/^(\s*)/)[1];
+        let hasInterval = false, hasLazy = false, hasTolerance = false;
+        const isUrlTest = /\btype\s*:\s*url-test\b/i.test(outGrp.join("\n"));
+        outGrp = outGrp.map((l) => {
+          const im = l.match(/^(\s*interval\s*:\s*)(\d+)(.*)$/);
+          if (im) { hasInterval = true; const v = Number(im[2]); return (v > 300 || v <= 0) ? `${im[1]}300${im[3]}` : l; }
+          if (/^\s*lazy\s*:/.test(l)) { hasLazy = true; return `${keyIndent}lazy: true`; }
+          if (/^\s*tolerance\s*:/.test(l)) { hasTolerance = true; return l; }
+          return l;
+        });
+        const insertAt = Math.max(1, outGrp.findIndex((l) => /^\s+proxies\s*:/.test(l)));
+        const extra = [];
+        if (!hasInterval) extra.push(`${keyIndent}interval: 300`);
+        if (!hasLazy) extra.push(`${keyIndent}lazy: true`);
+        if (isUrlTest && !hasTolerance) extra.push(`${keyIndent}tolerance: 80`);
+        if (extra.length) outGrp.splice(insertAt < 1 ? outGrp.length : insertAt, 0, ...extra);
+      }
+
+      rebuilt.push(...outGrp);
+    }
+    lines.splice(gSec.start + 1, gSec.end - gSec.start - 1, ...rebuilt);
+  }
+
+  // 3. Ensure domestic default-nameserver + proxy-server-nameserver (223.5.5.5 / 119.29.29.29) + respect-rules & drop doh.dns.sb
+  const dSec = findTopSection(lines, "dns");
+  if (!dSec) {
+    const dnsBlock = [
+      `dns:`,
+      `  enable: true`,
+      `  ipv6: false`,
+      `  enhanced-mode: fake-ip`,
+      `  default-nameserver:`,
+      ...DOMESTIC_DEFAULT_NS.map((d) => `    - ${d}`),
+      `  proxy-server-nameserver:`,
+      ...DOMESTIC_PROXY_NS.map((d) => `    - ${d}`),
+      `  respect-rules: true`,
+      `  nameserver:`,
+      `    - https://doh.pub/dns-query`,
+      `    - https://dns.alidns.com/dns-query`,
+    ];
+    const insertIdx = lines.findIndex((l) => /^proxies\s*:/.test(l));
+    if (insertIdx >= 0) lines.splice(insertIdx, 0, ...dnsBlock, "");
+    else lines.push("", ...dnsBlock);
+    dnsHardened = true;
+  } else {
+    let sec = lines.slice(dSec.start + 1, dSec.end);
+    // Drop blackholed doh.dns.sb entries
+    sec = sec.filter((l) => !/doh\.dns\.sb/i.test(l));
+
+    const replaceOrInsertList = (arr, key, requiredValues, preserveExisting) => {
+      const re = new RegExp(`^(\\s*)${key}\\s*:(.*)$`);
+      const idx = arr.findIndex((l) => re.test(l));
+      if (idx < 0) {
+        arr.push(`  ${key}:`, ...requiredValues.map((v) => `    - ${v}`));
+        return true;
+      }
+      const m = arr[idx].match(re);
+      const ind = m[1] || "  ";
+      const rest = (m[2] || "").trim();
+      let end = idx + 1;
+      const existing = [];
+      if (rest.startsWith("[") && rest.endsWith("]")) {
+        rest.slice(1, -1).split(",").map((x) => unquoteYamlScalar(x)).filter(Boolean).forEach((x) => existing.push(x));
+      } else {
+        while (end < arr.length) {
+          const ln = arr[end];
+          if (!ln.trim() || ln.trim().startsWith("#")) { end++; continue; }
+          const lInd = ln.match(/^(\s*)/)[1].length;
+          if (lInd <= ind.length && !/^\s*-/.test(ln)) break;
+          const im = ln.match(/^\s*-\s*(.+?)\s*(?:#.*)?$/);
+          if (im) existing.push(unquoteYamlScalar(im[1]));
+          end++;
+        }
+      }
+      const merged = preserveExisting
+        ? Array.from(new Set([...requiredValues, ...existing]))
+        : requiredValues;
+      arr.splice(idx, end - idx, `${ind}${key}:`, ...merged.map((v) => `${ind}  - ${v}`));
+      return true;
+    };
+
+    replaceOrInsertList(sec, "default-nameserver", DOMESTIC_DEFAULT_NS, true);
+    replaceOrInsertList(sec, "proxy-server-nameserver", DOMESTIC_PROXY_NS, false);
+
+    const rrIdx = sec.findIndex((l) => /^\s*respect-rules\s*:/.test(l));
+    if (rrIdx >= 0) sec[rrIdx] = sec[rrIdx].replace(/^(\s*respect-rules\s*:).*/, "$1 true");
+    else sec.push("  respect-rules: true");
+
+    lines.splice(dSec.start + 1, dSec.end - dSec.start - 1, ...sec);
+    dnsHardened = true;
+  }
+
+  return { yaml: lines.join("\n"), removedFakeNodes, dnsHardened };
+}
+
 function convertInputToMihomoYAML(rawText) {
   const trimmed = String(rawText || "").trim();
   if (/(^|\n)\s*(proxies|proxy-groups|proxy-providers)\s*:/i.test(trimmed)) {
-    return { yaml: trimmed, convertedNodes: null };
+    const hardened = hardenMihomoYAML(trimmed);
+    return { yaml: hardened.yaml, convertedNodes: null, removedFakeNodes: hardened.removedFakeNodes, dnsHardened: hardened.dnsHardened };
   }
   let lines = trimmed.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   let parsed = lines.map(parseShareURI).filter(Boolean);
@@ -2681,9 +4165,20 @@ function convertInputToMihomoYAML(rawText) {
     const dec = decodeBase64UTF8(trimmed);
     if (dec) parsed = dec.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map(parseShareURI).filter(Boolean);
   }
-  if (!parsed.length) return { yaml: "", convertedNodes: null };
+  if (!parsed.length && /\[proxy\]/i.test(trimmed)) {
+    parsed = parseSurgeOrShadowrocketConf(trimmed);
+  }
+  if (!parsed.length) return { yaml: "", convertedNodes: null, removedFakeNodes: [], dnsHardened: false };
+
+  const removedFakeNodes = [];
+  const realNodes = parsed.filter((n) => {
+    if (isBogusProxyServer(n.server)) { removedFakeNodes.push(n.name); return false; }
+    return true;
+  });
+  const usable = realNodes.length ? realNodes : parsed;
+
   const seen = new Map();
-  parsed.forEach((n) => {
+  usable.forEach((n) => {
     const c = (seen.get(n.name) || 0) + 1;
     seen.set(n.name, c);
     if (c > 1) {
@@ -2692,14 +4187,27 @@ function convertInputToMihomoYAML(rawText) {
       n.block = n.block.replace(`name: ${yamlQ(oldN)}`, `name: ${yamlQ(n.name)}`);
     }
   });
-  const namesYaml = parsed.map((n) => `      - ${yamlQ(n.name)}`).join("\n");
+  const namesYaml = usable.map((n) => `      - ${yamlQ(n.name)}`).join("\n");
   const yaml = [
     `mixed-port: 7890`,
     `allow-lan: true`,
     `mode: rule`,
     `log-level: warning`,
+    `ipv6: false`,
+    `dns:`,
+    `  enable: true`,
+    `  ipv6: false`,
+    `  enhanced-mode: fake-ip`,
+    `  default-nameserver:`,
+    ...DOMESTIC_DEFAULT_NS.map((d) => `    - ${d}`),
+    `  proxy-server-nameserver:`,
+    ...DOMESTIC_PROXY_NS.map((d) => `    - ${d}`),
+    `  respect-rules: true`,
+    `  nameserver:`,
+    `    - https://doh.pub/dns-query`,
+    `    - https://dns.alidns.com/dns-query`,
     `proxies:`,
-    parsed.map((n) => n.block).join("\n"),
+    usable.map((n) => n.block).join("\n"),
     `proxy-groups:`,
     `  - name: "出口选择"`,
     `    type: select`,
@@ -2711,14 +4219,17 @@ function convertInputToMihomoYAML(rawText) {
     `    type: url-test`,
     `    url: "http://www.gstatic.com/generate_204"`,
     `    interval: 300`,
+    `    lazy: true`,
+    `    tolerance: 80`,
     `    proxies:`,
     namesYaml,
     `rules:`,
+    `  - GEOIP,PRIVATE,DIRECT,no-resolve`,
     `  - GEOIP,LAN,DIRECT`,
     `  - GEOIP,CN,DIRECT`,
     `  - MATCH,出口选择`,
   ].join("\n");
-  return { yaml, convertedNodes: parsed };
+  return { yaml, convertedNodes: usable, removedFakeNodes, dnsHardened: true };
 }
 
 async function saveSubscriptionURL() {
@@ -2729,13 +4240,16 @@ async function saveSubscriptionURL() {
   closeModal("modal-import");
   try {
     showToast("正在保存并拉取规则源...");
+    await clearOpenClashChangeMarker();
     await ensureLuCISession();
     const r = await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/add_subscription`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ name, address: url, sub_ua: "clash.meta" }),
     });
+    if (r.status === 403) { app.luciAuthed = false; throw new Error("LuCI 会话失效，请重试"); }
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    try { const j = await r.clone().json(); if (j && j.status === "error") throw new Error(j.message || "保存规则源失败"); } catch (je) { if (je && je.message && !je.message.includes("JSON")) throw je; }
     await triggerSubUpdate(name);
     await pollOnce(false);
     setTimeout(refreshMihomoProxies, 2500);
@@ -2745,6 +4259,7 @@ async function saveSubscriptionURL() {
 
 async function triggerSubUpdate(filename) {
   if (!requireLive()) return;
+  await clearOpenClashChangeMarker();
   await ensureLuCISession();
   await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/update_config`, {
     method: "POST", credentials: "include",
@@ -2758,24 +4273,28 @@ async function uploadLocalYAML() {
   const rawName = $("inp-yaml-name").value.trim() || "f50pro-web-import";
   const rawInput = $("inp-yaml-text").value.trim();
   if (!rawInput || rawInput.length < 12) { showToast("请先选择 YAML 文件或粘贴配置链接 / 文本", "err"); return; }
-  const { yaml, convertedNodes } = convertInputToMihomoYAML(rawInput);
+  const { yaml, convertedNodes, removedFakeNodes } = convertInputToMihomoYAML(rawInput);
   if (!yaml) { showToast("未识别到有效 YAML 或标准协议配置链接", "err"); return; }
   const filename = sanitizeYamlFilename(rawName);
+  const fakeNote = removedFakeNodes && removedFakeNodes.length ? `（已自动剔除 ${removedFakeNodes.length} 个假节点并补齐国内 DNS）` : "（已补齐国内 DNS 防死锁）";
   closeModal("modal-import");
   try {
-    showToast(convertedNodes ? `已本地编译 ${convertedNodes.length} 条线路，正在推送 ${filename}...` : `正在推送 ${filename} 并重启内核...`);
+    showToast(convertedNodes ? `已本地编译 ${convertedNodes.length} 条线路${fakeNote}，正在推送...` : `正在推送 ${filename}${fakeNote}...`);
+    await clearOpenClashChangeMarker();
     await ensureLuCISession();
     const fd = new FormData();
     fd.append("file", new Blob([yaml], { type: "application/x-yaml" }), filename);
     const up = await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/upload_config`, { method: "POST", credentials: "include", body: fd });
+    if (up.status === 403) { app.luciAuthed = false; throw new Error("LuCI 会话失效，请重试"); }
     if (!up.ok) throw new Error(`上传失败 HTTP ${up.status}`);
+    try { const j = await up.clone().json(); if (j && j.status === "error") throw new Error(j.message || "保存配置失败"); } catch (je) { if (je && je.message && !je.message.includes("JSON")) throw je; }
     const act = await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/action`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ action: "restart", config_file: filename }),
     });
     if (!act.ok) throw new Error(`重启生效失败 HTTP ${act.status}`);
-    showToast(`${filename} 已推送激活，正在刷新策略组...`, "ok");
+    showToast(`${filename} 已推送激活${fakeNote}`, "ok");
     setTimeout(() => { pollOnce(false); refreshMihomoProxies(); }, 3000);
   } catch (e) { showToast(e.message, "err"); }
 }
@@ -2848,11 +4367,25 @@ async function loadSMS(syncFirst = false) {
   try {
     if (syncFirst) await ubusCall("mu300dash", "sms_sync", { slot: "1" }, { timeoutMs: 8000 });
     const res = await ubusCall("mu300dash", "sms_list", { page: "1", slot: "1" }, { timeoutMs: 6000 });
-    app.sms = (Array.isArray(res.msgs) ? res.msgs : []).map((m, idx) => ({
-      id: String(m.id ?? idx), sender: m.sender || m.num || m.from || m.peer || "未知号码",
+    const raw = Array.isArray(res.msgs) ? res.msgs : [];
+    // luci-app-mu300 `mu300dash` returns peer / preview / status instead of sender / text / unread.
+    app.sms = raw.map((m, idx) => ({
+      id: String(m.id ?? idx),
+      sender: m.sender || m.num || m.from || (m.peer && m.peer !== "?" ? m.peer : "") || "未知号码",
       body: m.text || m.body || m.content || m.preview || "", dateText: m.date || m.time || "",
       unread: m.unread === true || Number(m.unread) === 1 || String(m.status || "").toLowerCase() === "unread",
       outbound: String(m.dir || "").toLowerCase() === "mo",
+    }));
+    // `preview` is only an 18-byte list column: fetch full bodies via sms_show (header lines, "---", body).
+    // Older builds answered ok:0 with that dump in `error` for already-read messages, so accept both.
+    await Promise.all(raw.map(async (m, idx) => {
+      if (m.text || m.body || m.content || m.preview === undefined || m.id === undefined) return;
+      try {
+        const r = await ubusCall("mu300dash", "sms_show", { id: String(m.id), slot: "1" }, { timeoutMs: 6000 });
+        const dump = typeof r.text === "string" ? r.text : (typeof r.error === "string" ? r.error : "");
+        const sep = dump.indexOf("\n---\n");
+        if (sep >= 0) app.sms[idx].body = dump.slice(sep + 5);
+      } catch (_) { /* keep the preview */ }
     }));
     renderSMS(); if (syncFirst) showToast(`已同步 ${app.sms.length} 条短信`, "ok");
   } catch (e) { showToast("读取短信失败：" + e.message, "err"); }
@@ -3280,15 +4813,6 @@ async function probeInitialRuntime() {
   app.mode = "reconnecting"; renderAll(); drawWaveFrame(0);
 }
 
-function hydrateAppleTouchIcon() {
-  try {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180"><rect width="180" height="180" rx="40" fill="#131926"/><rect x="34" y="34" width="112" height="112" rx="18" fill="#f7f6f2"/><rect x="40" y="40" width="100" height="25" rx="8" fill="#111318"/><circle cx="56" cy="52" r="5" fill="#fbbf24"/><circle cx="72" cy="52" r="5" fill="#a855f7"/><rect x="116" y="45" width="19" height="15" rx="4" fill="#dc2626"/><rect x="146" y="75" width="5" height="24" rx="2.5" fill="#dc2626"/><rect x="81" y="96" width="18" height="18" rx="4" fill="#757880"/></svg>`;
-    const img = new Image();
-    img.onload = () => { const c = document.createElement("canvas"); c.width = 180; c.height = 180; c.getContext("2d").drawImage(img, 0, 0); $("apple-touch-icon").href = c.toDataURL("image/png"); };
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  } catch (_) {}
-}
-
 function bindEvents() {
   const goTab = (tab) => {
     app.activeTab = tab;
@@ -3303,7 +4827,20 @@ function bindEvents() {
 
   document.querySelectorAll(".tab-btn").forEach((btn) => btn.addEventListener("click", () => goTab(btn.dataset.tab)));
   document.querySelectorAll("[data-close]").forEach((btn) => btn.addEventListener("click", () => closeModal(btn.dataset.close)));
-  document.querySelectorAll(".modal-overlay").forEach((ov) => ov.addEventListener("click", (e) => { if (e.target === ov) ov.classList.remove("open"); }));
+  document.querySelectorAll(".modal-overlay").forEach((ov) => ov.addEventListener("click", (e) => { if (e.target === ov) { ov.classList.remove("open"); syncBodyModalLock(); } }));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal-overlay.open").forEach((ov) => ov.classList.remove("open"));
+      syncBodyModalLock();
+    }
+  });
+  window.addEventListener("resize", () => drawWaveFrame(0));
+  if (window.matchMedia) {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    if (mq && typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", () => { if (app.theme === "auto") applyTheme(); });
+    }
+  }
 
   // Network sub-tabs (5G & Repeater | SMS)
   $("net-sub-tabs").addEventListener("click", (e) => {
@@ -3356,18 +4893,45 @@ function bindEvents() {
     finally { btn.disabled = false; btn.textContent = "登录并直连路由器"; }
   });
 
-  // Overview 2x2 Primary Bento Grid
+  // Overview 2x2 Primary Bento Grid & Quick 5G Actions
   $("tile-proxy").addEventListener("click", toggleOpenClash);
   $("tile-nodes").addEventListener("click", () => goTab("proxy"));
   $("tile-subs").addEventListener("click", () => openModal("modal-import"));
   $("tile-net").addEventListener("click", () => goTab("network"));
+  $("btn-quick-sim4").addEventListener("click", () => switchSim(4));
+  $("btn-quick-opt").addEventListener("click", () => {
+    goTab("network");
+    app.netSubTab = "wan";
+    document.querySelectorAll("#net-sub-tabs .sub-tab").forEach((x) => x.classList.toggle("active", x.dataset.netsub === "wan"));
+    $("net-panel-wan").classList.remove("hidden");
+    $("net-panel-sms").classList.add("hidden");
+    setTimeout(() => { const el = $("card-net-audit"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 120);
+  });
   $("bar-chart").addEventListener("click", (e) => { const col = e.target.closest("[data-bar-gb]"); if (col) showToast(`${col.dataset.barLbl}流量：${col.dataset.barGb} GB`); });
+
+  // 5G Health Audit & Self-Healing
+  $("audit-list").addEventListener("click", (e) => {
+    if (e.target.closest("[data-audit-sim4]")) switchSim(4);
+  });
+  $("btn-apply-opt").addEventListener("click", () => {
+    if (!requireLive()) return;
+    askConfirm(
+      "一键修复 5G 网络暗坑？",
+      "将自动备份当前配置到本地，随后关闭 LAN IPv6 RA/DHCPv6/NDP、双端开启 AAAA 过滤、开启大陆直连降发热与提速、写入国内 DNS（223.5.5.5/119.29.29.29）及 0.0.0.0 假节点永久覆写钩子并清理 /tmp/openclash.change。",
+      applyNetworkOptimizations
+    );
+  });
+  $("btn-rollback-opt").addEventListener("click", () => {
+    if (!requireLive()) return;
+    askConfirm("回滚到优化前的配置？", "将恢复上次一键自愈前备份的 dhcp 与 openclash 参数并重启网络服务。", rollbackNetworkOptimizations);
+  });
 
   // Proxy Tab Events
   $("sw-oc-main").addEventListener("click", toggleOpenClash);
   $("proxy-mode-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-pmode]"); if (b) setProxyMode(b.dataset.pmode); });
   $("btn-open-import").addEventListener("click", () => openModal("modal-import"));
   $("btn-add-sub-2").addEventListener("click", () => openModal("modal-import"));
+  $("btn-pick-fastest").addEventListener("click", selectFastestNode);
   $("btn-test-group").addEventListener("click", testActiveGroupDelay);
   $("btn-open-metacube").addEventListener("click", () => {
     window.open(`${mihomoOrigin()}/ui/metacubexd`, "_blank");
@@ -3375,13 +4939,14 @@ function bindEvents() {
   $("btn-oc-restart").addEventListener("click", async () => {
     if (!requireLive()) return;
     try {
+      await clearOpenClashChangeMarker();
       await ensureLuCISession();
       await fetch(`${luciOrigin()}/cgi-bin/luci/admin/services/openclash/action`, {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ action: "restart" }),
       });
-      showToast("已下发重启 OpenClash 指令", "ok");
+      showToast("已清状态标记并下发重启 OpenClash 指令", "ok");
       setTimeout(refreshMihomoProxies, 3000);
     } catch (e) { showToast("重启失败：" + e.message, "err"); }
   });
@@ -3605,7 +5170,7 @@ function bindEvents() {
   });
 
   $("btn-export-pref").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), host: app.host, username: app.username, theme: app.theme, note: "已自动脱敏不含密码与会话令牌" }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), host: app.host, username: app.username, theme: app.theme, updateMirror: app.updateMirror, note: "已自动脱敏不含密码与会话令牌" }, null, 2)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "f50pro-web-prefs.json"; a.click(); URL.revokeObjectURL(a.href);
     showToast("偏好配置已导出（已自动脱敏）", "ok");
   });
@@ -3617,10 +5182,36 @@ function bindEvents() {
       if (typeof d.host === "string") app.host = d.host;
       if (typeof d.username === "string" && d.username) app.username = d.username;
       if (["light","dark","auto"].includes(d.theme)) app.theme = d.theme;
-      savePrefs(); applyTheme(); showToast("偏好配置导入成功", "ok");
+      if (typeof d.updateMirror === "string") {
+        const vm = validateAndNormalizeMirror(d.updateMirror);
+        if (!vm.error) app.updateMirror = vm.prefix;
+      }
+      savePrefs(); applyTheme(); renderUpdateCard(); showToast("偏好配置导入成功", "ok");
     } catch (_) { showToast("JSON 格式无效", "err"); }
     e.target.value = "";
   });
+
+  const updMirrorInp = $("inp-upd-mirror");
+  if (updMirrorInp) {
+    updMirrorInp.addEventListener("change", () => { applyUpdateMirrorInput(updMirrorInp.value, { quiet: false }); });
+  }
+  [$("btn-upd-preset-direct"), $("btn-upd-preset-ghfast")].forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      const preset = btn.dataset.updMirror || "";
+      if (updMirrorInp) updMirrorInp.value = preset;
+      const ok = applyUpdateMirrorInput(preset, { quiet: false });
+      if (ok !== null) showToast(preset ? `已切换国内加速镜像：${preset}` : "已切换为直连 GitHub", "ok");
+    });
+  });
+  const btnUpdCheck = $("btn-upd-check");
+  if (btnUpdCheck) btnUpdCheck.addEventListener("click", () => checkSuiteUpdates(false));
+  const btnUpdCopy = $("btn-upd-copy-cmd");
+  if (btnUpdCopy) btnUpdCopy.addEventListener("click", copySuiteUpgradeCommand);
+  const btnUpdCopyBanner = $("btn-upd-copy-banner");
+  if (btnUpdCopyBanner) btnUpdCopyBanner.addEventListener("click", copySuiteUpgradeCommand);
+  const btnUpdDownload = $("btn-upd-download");
+  if (btnUpdDownload) btnUpdDownload.addEventListener("click", openSuiteUpdateDownload);
 
   $("btn-open-luci").addEventListener("click", () => window.open(`${luciOrigin()}/`, "_blank"));
   $("btn-admin-pass").addEventListener("click", () => { if (!requireLive()) return; ["inp-ap-cur", "inp-ap-new", "inp-ap-new2"].forEach((id) => { $(id).value = ""; }); openModal("modal-admin-pass"); });
@@ -3636,13 +5227,54 @@ function bindEvents() {
   $("btn-confirm-yes").addEventListener("click", () => { const fn = app.confirmAction; app.confirmAction = null; closeModal("modal-confirm"); if (typeof fn === "function") fn(); });
 }
 
+/* ---------- Expose Pure Helpers for Bridge & Offline Tests ---------- */
+window.__f50Core = {
+  SUITE_VERSION,
+  GITHUB_REPO,
+  UPDATE_PRESET_MIRROR,
+  isBogusProxyServer,
+  isInfoBannerNode,
+  shouldSuggestExternalSim,
+  unwrapSubscriptionInput,
+  parseShareURI,
+  parseSurgeOrShadowrocketConf,
+  hardenMihomoYAML,
+  convertInputToMihomoYAML,
+  computeNetworkAudit,
+  clearOpenClashChangeMarker,
+  applyNetworkOptimizations,
+  rollbackNetworkOptimizations,
+  selectFastestNode,
+  extractOTP,
+  sanitizeYamlFilename,
+  validateAndNormalizeMirror,
+  wrapGitHubUrl,
+  extractReleaseTagFromText,
+  parseSemVerTuple,
+  isVersionNewer,
+  sanitizeShellHost,
+  buildUpgradeCommand,
+  pickReleaseDownloadUrl,
+  probeSuiteUpdates,
+  OPENCLASH_OVERWRITE_HOOK_SCRIPT,
+};
+
 /* ---------- Boot ---------- */
 loadPrefs();
 applyTheme();
 renderLEDSwatches();
+renderUpdateCard();
 bindEvents();
 probeInitialRuntime();
 startWaveLoop();
+
+// Silent, low-frequency startup update check (once per launch, throttled to every 6 hours, zero error popup on LAN)
+setTimeout(() => {
+  const now = Date.now();
+  if (now - (app.lastUpdateCheckTs || 0) >= UPDATE_SILENT_INTERVAL_MS) {
+    checkSuiteUpdates(true);
+  }
+}, 2600);
 
 setInterval(() => { app.blinkTick = (app.blinkTick + 1) % 10000; renderBlinkFrame(); }, 250);
 setInterval(() => { pollOnce(true); }, 2200);

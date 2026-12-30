@@ -131,6 +131,7 @@ protocol GlassTabMode: CaseIterable, Identifiable, Equatable {
 
 struct FloatingGlassTabBar<Mode: GlassTabMode>: View where Mode.AllCases: RandomAccessCollection {
     let activeMode: Mode
+    var badgeMode: Mode? = nil
     let onSelectMode: (Mode) -> Void
     let onSwipeStep: (Int) -> Void
 
@@ -141,6 +142,7 @@ struct FloatingGlassTabBar<Mode: GlassTabMode>: View where Mode.AllCases: Random
             HStack(spacing: 2) {
                 ForEach(Array(Mode.allCases)) { mode in
                     let isSelected = activeMode == mode
+                    let showBadge = (badgeMode == mode)
                     Button {
                         withAnimation(.snappy(duration: 0.26)) {
                             onSelectMode(mode)
@@ -149,6 +151,14 @@ struct FloatingGlassTabBar<Mode: GlassTabMode>: View where Mode.AllCases: Random
                         VStack(spacing: 2) {
                             Image(systemName: mode.sfSymbol)
                                 .font(.system(size: 14.5, weight: isSelected ? .semibold : .medium))
+                                .overlay(alignment: .topTrailing) {
+                                    if showBadge {
+                                        Circle()
+                                            .fill(Color.green)
+                                            .frame(width: 7, height: 7)
+                                            .offset(x: 6, y: -2)
+                                    }
+                                }
                             Text(mode.shortTitle)
                                 .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
                                 .lineLimit(1)

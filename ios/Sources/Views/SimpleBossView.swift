@@ -5,6 +5,13 @@ import SwiftUI
 
 struct SimpleBossView: View {
     @Bindable var store: F50Store
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var gridColumns: [GridItem] {
+        let count = (horizontalSizeClass == .regular || verticalSizeClass == .compact) ? 4 : 2
+        return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
+    }
 
     private var activeNodeName: String {
         guard let g = store.proxyGroups.first(where: { $0.name == store.selectedProxyGroupName }) ?? store.proxyGroups.first else {
@@ -44,7 +51,7 @@ struct SimpleBossView: View {
                             netLED: isLiveOrDemo ? store.snapshot.netLED : .off,
                             netEffect: isLiveOrDemo ? store.snapshot.netLEDEffect : .solid,
                             isOnline: isLiveOrDemo && (store.snapshot.cellularOnline || store.snapshot.repeaterConnected),
-                            compact: false
+                            compact: verticalSizeClass == .compact
                         ) {
                             // Tapping the red button on the twin triggers OpenClash toggle just like double-press
                             Task { await store.toggleOpenClash() }
@@ -206,9 +213,36 @@ struct SimpleBossView: View {
                     .buttonStyle(.plain)
                 }
 
-                // Control Center 2x2 Core Tiles (Boss Everyday Essentials)
+                // External SIM 1 Priority Alert Banner (Pitfall #1 Auto-Prompt)
+                if isLiveOrDemo && store.snapshot.shouldSuggestExternalSim1 {
+                    HStack(spacing: 10) {
+                        Image(systemName: "simcard.2.fill")
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(Color.orange))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("当前使用内置 SIM（卡 \(store.snapshot.activeCard)）")
+                                .font(.caption.weight(.bold))
+                                .lineLimit(1)
+                            Text("插了实体 5G 流量卡请一键切至「外置 SIM 1（卡 4）」")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 4)
+                        Button("切卡 4") {
+                            Task { await store.switchToExternalSim1() }
+                        }
+                        .nativeGlassButton(prominent: true)
+                        .disabled(store.isRunningAction)
+                    }
+                    .padding(12)
+                    .liquidGlassRounded(18, tint: Color.orange.opacity(0.16))
+                }
+
+                // Control Center 2x2 (or 4-col on iPad/Landscape) Core Tiles
                 LiquidGlassContainer(spacing: 10) {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: gridColumns, spacing: 10) {
                         FeatureToggleTile(
                             icon: "shield.lefthalf.filled",
                             tint: .purple,
@@ -361,6 +395,8 @@ struct SimpleBossView: View {
                 // Space for floating bottom thumb bar
                 Spacer().frame(height: 82)
             }
+            .frame(maxWidth: horizontalSizeClass == .regular ? 760 : .infinity)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 16)
             .padding(.top, 4)
         }

@@ -2,7 +2,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-OpenWrt%20Web%20%7C%20iOS%20%7C%20Android-111827.svg)](#项目组成)
-[![Version](https://img.shields.io/badge/Release-v1.7.0-16a34a.svg)](https://github.com/yushu-ing/f50pro-suite/releases)
+[![Version](https://img.shields.io/badge/Release-v1.9.0-16a34a.svg)](https://github.com/qq2519157/f50pro-suite/releases)
 
 > **把中兴 F50 Pro（`MU3356` · OpenWrt + Android 双系统）打磨成随身 5G 软路由的完整伴侣套件**：
 > 一套仓库同时包含 **免装 App 的机内 3D HTML 网页控制台（`/www/f50/`）**、**iOS / Android 双端原生液态玻璃 App**、**国内 5G + OpenClash 一键网络避坑脚本**、**离线双码说明书卡片生成器** 与 **AI 分级双系统刷机提示词**。
@@ -32,8 +32,8 @@
 | 模块 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | **机内 3D 网页控制台（HTML）** | [`web/`](./web/README.md) | 零依赖单文件 `www/index.html` + PWA 图标清单 + macOS/Linux/Windows 3 秒一键部署与无损卸载脚本（fork 新增：Tailscale 组网卡片、「已记忆上级 Wi-Fi」区块、连接弹窗「同时记住」） |
-| **iOS 原生液态玻璃 App** | [`ios/`](./ios) | SwiftUI 原生 Liquid Glass 客户端（`v1.6.0`，零第三方依赖，公开版不含个人描述文件；fork 新增：「组网」Tailscale 页签、「网络」页已记忆 Wi-Fi 卡片，短信列表按当前固件字段修复） |
-| **Android 3D 原生伴侣 App** | [`android/`](./android) | 与机内 3D 控制台视觉同步的新版 Android 客户端（fork `v1.7.1`，约 877 KB 免 GMS，内置零跨域本地代理、相机/相册扫码配对、手机 5G 离线暂存订阅与离线 3D 演示；fork 补上 WebView 的 `confirm()/alert()` 处理，否则二次确认类操作在安卓上静默无效） |
+| **iOS 原生液态玻璃 App** | [`ios/`](./ios) | SwiftUI 原生 Liquid Glass 客户端（`v1.9.0`，已合并上游 v1.8.0 / v1.9.0，零第三方依赖，公开版不含个人描述文件；fork 新增：「组网」Tailscale 页签、「网络」页已记忆 Wi-Fi 卡片，短信列表按当前固件字段修复） |
+| **Android 3D 原生伴侣 App** | [`android/`](./android) | 与机内 3D 控制台视觉同步的新版 Android 客户端（fork `v1.9.0`，约 950 KB 免 GMS，含三端统一的「软件更新与加速镜像」，更新源指向本 fork，内置零跨域本地代理、相机/相册扫码配对、手机 5G 离线暂存订阅与离线 3D 演示；fork 补上 WebView 的 `confirm()/alert()` 处理，否则二次确认类操作在安卓上静默无效） |
 | **5G + OpenClash 网络避坑脚本** | [`scripts/`](./scripts) | 实机验证 5 项调优：封堵 LAN IPv6 泄露、双端 AAAA 过滤、大陆 IP 绕过降发热、国内 DNS 防死锁与过滤 `0.0.0.0` 假节点、自动备份与 `--rollback` 回滚 |
 | **多组上级 Wi-Fi 档案 + 自动选网** | [`scripts/wifi-profiles/`](./scripts/wifi-profiles/README.md) | 家里 / 公司各记一组上级 Wi-Fi，当前 Wi-Fi 消失后约 20～60 秒自动切到信号最好的已记忆网络，都没有就走 5G；路由器守护 + LuCI「Wi-Fi 与中继 → 已记忆 Wi-Fi」页面，ubus 对象 `f50pro-wifi-profiles`，3D 控制台 / iOS / Android 内置同款卡片；刻意只在上游守护判定掉线后动作、120 秒冷却、失败退避，不打架 |
 | **Apple / iCloud 直连修复** | [`scripts/openclash-apple-direct.sh`](./scripts/openclash-apple-direct.sh) | iPhone 连热点提示「无互联网连接」并自动掉回 5G、推送收不到？一键让 Apple 域名绕过 fake-ip 并直连（`--check` 只读体检 / `--rollback` 回滚） |
@@ -97,13 +97,13 @@ chmod +x web/scripts/deploy-to-f50.sh web/scripts/uninstall-from-f50.sh
 
 ### 3. 安装或自行编译 iOS / Android 原生 App
 
-可直接前往 [**Releases**](https://github.com/yushu-ing/f50pro-suite/releases) 下载预编译公开包，或基于本仓库源码自行编译：
+可直接前往本 fork 的 [**Releases**](https://github.com/qq2519157/f50pro-suite/releases) 下载预编译包（上游 Release 在 [yushu-ing/f50pro-suite](https://github.com/yushu-ing/f50pro-suite/releases)），或基于本仓库源码自行编译：
 
 - **Android**：
-  - 直接安装 Latest Release 中的 `F50Pro-Android-v1.7.0-release.apk`（仅 ~877 KB、免 GMS，已同步新版 3D 控制台界面，可直接覆盖升级 `v1.6.0`）；
+  - 直接安装 Latest Release 中的 `F50Pro-Android-v1.9.0-release.apk`（约 950 KB、免 GMS，内置与 Web 字节一致的 3D 控制台，可直接覆盖升级旧版）；
   - 源码编译：在 `android/` 目录执行 `gradle assembleRelease`（或用 Android Studio 打开 `android/`，JDK 17 + Android SDK 35，构建前自动同步 `../web/www/` 资源）。
 - **iOS**：
-  - 使用自己的 Xcode 开发者证书、SideStore、LiveContainer、AltStore 或 TrollStore 签名安装 Release 中的 `F50Pro-iOS-v1.6.0-public.ipa`（不含任何个人 `embedded.mobileprovision`）；
+  - 本 fork 的 Release 不附带 IPA（个人团队签名无法公开分发）；上游的 `F50Pro-iOS-v1.6.0-public.ipa` 不含 fork 功能。请按下一行用 Xcode 自行编译安装；
   - 源码编译：用 Xcode 打开 `ios/F50Pro.xcodeproj`，在 Signing & Capabilities 中选择自己的 Team 与 Bundle ID 即可真机运行。
 
 ---

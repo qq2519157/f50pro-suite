@@ -743,7 +743,8 @@ struct QuickToolsSheet: View {
                                 .background(Capsule().fill(Color.accentColor.opacity(0.15)))
                         }
 
-                        if !store.snapshot.apPassword.isEmpty, let qrImg = makeQRCodeUIImage(from: store.snapshot.wifiQRString) {
+                        if (store.connectionState.isLiveOrDemo && !store.snapshot.apSSID.isEmpty && (!store.snapshot.apPassword.isEmpty || store.connectionState == .connected)),
+                           let qrImg = makeQRCodeUIImage(from: store.snapshot.wifiQRString) {
                             Image(uiImage: qrImg)
                                 .interpolation(.none)
                                 .resizable()
@@ -756,25 +757,27 @@ struct QuickToolsSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("名称：\(store.snapshot.apSSID)")
                                         .font(.caption.weight(.bold).monospaced())
-                                    Text("密码：\(revealWifiPassword ? store.snapshot.apPassword : "••••••••")")
+                                    Text(store.snapshot.apPassword.isEmpty ? "密码：开放网络（无密码）" : "密码：\(revealWifiPassword ? store.snapshot.apPassword : "••••••••")")
                                         .font(.caption.monospaced())
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Button {
-                                    store.hapticSelectionTrigger += 1
-                                    revealWifiPassword.toggle()
-                                } label: {
-                                    Image(systemName: revealWifiPassword ? "eye.slash" : "eye")
-                                }
-                                .nativeGlassButton()
+                                if !store.snapshot.apPassword.isEmpty {
+                                    Button {
+                                        store.hapticSelectionTrigger += 1
+                                        revealWifiPassword.toggle()
+                                    } label: {
+                                        Image(systemName: revealWifiPassword ? "eye.slash" : "eye")
+                                    }
+                                    .nativeGlassButton()
 
-                                Button("复制密码") {
-                                    UIPasteboard.general.string = store.snapshot.apPassword
-                                    store.hapticSuccessTrigger += 1
-                                    store.showToast("Wi-Fi 密码已复制")
+                                    Button("复制密码") {
+                                        UIPasteboard.general.string = store.snapshot.apPassword
+                                        store.hapticSuccessTrigger += 1
+                                        store.showToast("Wi-Fi 密码已复制")
+                                    }
+                                    .nativeGlassButton()
                                 }
-                                .nativeGlassButton()
                             }
                             Text("同事/朋友用手机自带相机扫此码即可直接连入免小火箭 Wi-Fi")
                                 .font(.caption2)
